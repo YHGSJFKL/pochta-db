@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конверты — Почта ДБ</title>
+<style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.card-subtitle { font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; }
+.env-grid { display: grid; grid-template-columns: 420px 1fr; gap: 16px; }
+@media (max-width: 980px) { .env-grid { grid-template-columns: 1fr; } }
+.env-preview { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; align-items: center; justify-content: center; min-height: 260px; overflow: hidden; }
+.sticker-upload { margin-top: 6px; font-size: .85rem; }
+.sticker-remove { margin-top: 8px; }
+.fit-info { margin-top: 10px; font-size: .88rem; color: var(--muted); }
+.copies-row { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+.copies-row input { width: 110px; } 
+
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; } 
+
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">Конверты</div>
+  <div class="header-actions"></div>
+</header>
+
+<main>
+  <div class="env-grid" style="margin-bottom:20px;">
+    <div class="action-card">
+      <div class="card-title">Конверт</div>
+      <label>Размер</label>
+      <select id="envSize">
+        <option value="114x162">C6 — 114 × 162 мм</option>
+        <option value="162x229">C5 — 162 × 229 мм</option>
+      </select>
+      <label>Отправитель (ФИО)</label>
+      <input id="sName" placeholder="Можно оставить пустым">
+      <label>Адрес отправителя</label>
+      <input id="sAddr" placeholder="Можно оставить пустым">
+      <label>Получатель (ФИО)</label>
+      <input id="rName" placeholder="Можно оставить пустым">
+      <label>Адрес получателя</label>
+      <input id="rAddr" placeholder="Можно оставить пустым">
+      <label>Наклейка (изображение)</label>
+      <input id="stickerFile" type="file" accept="image/*" class="sticker-upload">
+      <div class="sticker-remove"><button class="btn btn-secondary btn-sm" onclick="removeSticker()">Убрать наклейку</button></div>
+      <div class="fit-info" id="fitInfo"></div>
+      <label style="margin-top:16px;">Сколько конвертов напечатать</label>
+      <div class="copies-row">
+        <input id="copies" type="number" min="1" value="2">
+        <button class="btn btn-primary btn-sm" onclick="printEnvelopes()">Печать</button>
+      </div>
+      <div class="hint-box">Наклейка растягивается на всю ширину конверта, высота зависит от размера конверта. Пустые поля выводятся строками для рукописного заполнения. На лист A4 помещается столько конвертов, сколько физически влезает (C6 — 2 шт).</div>
+    </div>
+    <div class="action-card">
+      <div class="card-title">Предпросмотр</div>
+      <div class="env-preview" id="envPreview"></div>
+    </div>
+  </div>
+</main>
+
+<script src="pochta-db.js"></script>
+<script>
+
+function loadJSON(key, def) { return PDB.load(key, def); }
+function saveJSON(key, val) { PDB.save(key, val); }
+function escapeHtml(s) {
+  return (s === null || s === undefined ? '' : String(s))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+function todayStr() { return new Date().toLocaleDateString('ru-RU'); }
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+function openPrintWindow() {
+  var f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(f);
+  var w = f.contentWindow;
+  var origPrint = w.print.bind(w);
+  w.print = function() { origPrint(); setTimeout(function(){ try { f.remove(); } catch(e){} }, 30000); };
+  return w;
+}
+function printHtml(title, html) {
+  var w = openPrintWindow();
+  w.document.open();
+  w.document.write('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title>'
+    + '<style>@page { size: A4 portrait; margin: 8mm; } body { font-family: system-ui, -apple-system, Arial, sans-serif; margin: 0; color: #111; }</style>'
+    + '</head><body>' + html + '</body></html>');
+  w.document.close();
+  setTimeout(function(){ try { w.print(); } catch(e){} }, 150);
+} 
+
+const SIZES = { '114x162': [114, 162], '162x229': [162, 229] };
+const STICKER_KEY = 'db_env_sticker';
+let sticker = PDB.load(STICKER_KEY, '');
+
+function currentSize() { return SIZES[document.getElementById('envSize').value] || SIZES['114x162']; }
+function fitLayout(W, H) {
+  const pageW = 194, pageH = 281;
+  function fits(a, b) { return Math.floor(pageW / a) * Math.floor(pageH / b); }
+  const n1 = fits(W, H), n2 = fits(H, W);
+  return n2 > n1 ? { w: H, h: W, perPage: n2, cols: Math.floor(pageW / H), rot: true }
+                 : { w: W, h: H, perPage: n1, cols: Math.floor(pageW / W), rot: false };
+}
+function fieldsFilled() {
+  return {
+    sName: document.getElementById('sName').value.trim(),
+    sAddr: document.getElementById('sAddr').value.trim(),
+    rName: document.getElementById('rName').value.trim(),
+    rAddr: document.getElementById('rAddr').value.trim()
+  };
+}
+function linesBlock(label, value, nLines) {
+  let html = '<div class="e-lbl">' + escapeHtml(label) + '</div>';
+  if (value) {
+    html += '<div class="e-val">' + escapeHtml(value) + '</div>';
+  } else {
+    for (let i = 0; i < nLines; i++) html += '<div class="e-line">&nbsp;</div>';
+  }
+  return html;
+}
+function envHtml(W, H, rot) {
+  const f = fieldsFilled();
+  const stickerH = Math.round(H * 0.38);
+  const stickerHtml = sticker
+    ? '<div class="e-sticker" style="height:' + stickerH + 'mm;"><img src="' + sticker + '" alt=""></div>'
+    : '<div class="e-stamp"></div>';
+  const senderTop = sticker ? (stickerH + 3) : 10;
+  const senderLeft = sticker ? 10 : 10;
+  const addrLines = Math.max(2, Math.round(H / 45));
+  return '<div class="e-env" style="width:' + W + 'mm;height:' + H + 'mm;">'
+    + '<div class="e-corner"></div>'
+    + stickerHtml
+    + '<div class="e-sender" style="top:' + senderTop + 'mm;left:' + senderLeft + 'mm;">'
+    + linesBlock('От кого:', f.sName, 1) + linesBlock('Адрес:', f.sAddr, addrLines)
+    + '</div>'
+    + '<div class="e-recipient" style="right:8mm;bottom:8mm;">'
+    + linesBlock('Кому:', f.rName, 1) + linesBlock('Адрес:', f.rAddr, addrLines + 1)
+    + '</div>'
+    + '</div>';
+}
+function envCss() {
+  return '.e-env { border: 1.2px solid #222; border-radius: 2mm; position: relative; background: #fff; overflow: hidden; }'
+    + '.e-corner { position: absolute; top: 0; left: 0; width: 12mm; height: 12mm; border-bottom: 1px solid #999; border-right: 1px solid #999; }'
+    + '.e-sticker { position: absolute; top: 0; left: 0; right: 0; overflow: hidden; }'
+    + '.e-sticker img { width: 100%; height: 100%; object-fit: cover; display: block;'
+    + ' -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 50%, transparent 96%);'
+    + ' mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 50%, transparent 96%); }'
+    + '.e-stamp { position: absolute; top: 8mm; right: 8mm; width: 24mm; height: 30mm; border: 1px dashed #888; border-radius: 1mm; }'
+    + '.e-sender, .e-recipient { position: absolute; width: 46%; font-size: 10pt; line-height: 1.35; }'
+    + '.e-recipient { width: 55%; }'
+    + '.e-lbl { font-size: 8pt; color: #444; margin-bottom: 1mm; }'
+    + '.e-val, .e-line { border-bottom: 1px dotted #666; padding-bottom: 1.2mm; margin-bottom: 2.2mm; min-height: 5.2mm; font-weight: 600; }'
+    + '.env-page { display: grid; gap: 5mm; justify-content: center; page-break-after: always; }'
+    + '.env-page:last-child { page-break-after: auto; }';
+}
+function renderPreview() {
+  const [W, H] = currentSize();
+  const lay = fitLayout(W, H);
+  document.getElementById('fitInfo').textContent = 'Размер: ' + lay.w + ' × ' + lay.h + ' мм · на листе A4 помещается: ' + lay.perPage + ' шт.';
+  document.getElementById('copies').value = Math.max(1, lay.perPage);
+  const px = 3.7795;
+  const scale = Math.min(1, (document.getElementById('envPreview').clientWidth - 40) / (lay.w * px));
+  document.getElementById('envPreview').innerHTML =
+    '<div style="width:' + Math.round(lay.w * px * scale) + 'px;height:' + Math.round(lay.h * px * scale) + 'px;overflow:visible;">'
+    + '<div style="transform:scale(' + scale.toFixed(4) + ');transform-origin:top left;">'
+    + '<style>' + envCss() + '</style>' + envHtml(lay.w, lay.h, lay.rot) + '</div></div>';
+}
+function printEnvelopes() {
+  const [W, H] = currentSize();
+  const lay = fitLayout(W, H);
+  let count = parseInt(document.getElementById('copies').value, 10) || lay.perPage;
+  if (count < 1) count = lay.perPage;
+  const pages = [];
+  for (let i = 0; i < count; i += lay.perPage) pages.push(i);
+  const body = pages.map(function(start) {
+    const n = Math.min(lay.perPage, count - start);
+    return '<div class="env-page" style="grid-template-columns:repeat(' + lay.cols + ',' + lay.w + 'mm);grid-auto-rows:' + lay.h + 'mm;">'
+      + Array(n).fill(0).map(function() { return envHtml(lay.w, lay.h, lay.rot); }).join('') + '</div>';
+  }).join('');
+  printHtml('Конверты', '<style>' + envCss() + '</style>' + body);
+}
+function removeSticker() {
+  sticker = '';
+  PDB.save(STICKER_KEY, null);
+  document.getElementById('stickerFile').value = '';
+  renderPreview();
+  showToast('Наклейка убрана');
+}
+document.getElementById('stickerFile').addEventListener('change', function(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = function() {
+    sticker = fr.result;
+    try { PDB.save(STICKER_KEY, sticker); } catch (err) { showToast('Изображение слишком большое, не сохранилось'); }
+    renderPreview();
+  };
+  fr.readAsDataURL(file);
+});
+['envSize', 'sName', 'sAddr', 'rName', 'rAddr'].forEach(function(id) {
+  document.getElementById(id).addEventListener('input', renderPreview);
+  document.getElementById(id).addEventListener('change', renderPreview);
+});
+window.addEventListener('resize', renderPreview);
+renderPreview();
+
+</script>
+</body>
+</html>
