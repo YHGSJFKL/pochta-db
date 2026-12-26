@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Учёт ТМЦ — Почта ДБ</title>
+  <style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+main.with-drawer { padding-right: 392px; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input[type="checkbox"] { width: auto; padding: 0; transform: scale(1.15); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-success { background: var(--success); color: #fff; } .btn-success:hover { background: #047857; }
+.btn-delivery { background: var(--delivery); color: #fff; } .btn-delivery:hover { background: #d95308; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.mini-btn-add { background: var(--success); color: #fff; } .mini-btn-add:hover { background: #047857; }
+.mini-btn-print { background: #fff; color: var(--accent); border: 1px solid var(--accent); } .mini-btn-print:hover { background: #eff6ff; }
+.remove-btn { background: var(--danger); color: #fff; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-family: inherit; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; background: var(--panel); }
+th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: #f8fafc; color: var(--text); font-weight: 600; }
+tbody tr:hover { background: #f9fafb; }
+.action-cell button { border: none; background: none; cursor: pointer; padding: 6px; }
+.status-badge { padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600; display: inline-block; }
+.status-new { background: #fef3c7; color: #92400e; }
+.status-office { background: #e0f2fe; color: #075985; }
+.status-transit { background: var(--warning); color: #fff; }
+.status-delivery { background: var(--delivery); color: #fff; }
+.status-delivered { background: var(--success); color: #fff; }
+.status-returned { background: var(--danger); color: #fff; }
+.status-archived { background: #e5e7eb; color: #6b7280; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.card-subtitle { font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.empty-cell { text-align: center; padding: 32px; color: #9ca3af; }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; } 
+
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; } 
+main { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.left-panel { flex: 1.3; min-width: 420px; }
+.right-panel { flex: 1; min-width: 360px; }
+.products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.product-card { background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+.product-name { font-weight:700; margin-bottom:4px; }
+.product-meta { font-size:.85rem; color:var(--muted); margin-bottom:10px; }
+.product-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.action-card .btn { width: 100%; }
+
+/* ==== сохранённые стили страницы ==== */
+main {  flex: 1; display: flex; gap: 20px; padding: 20px;  }
+input, textarea { 
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-top: 6px;
+      background: #fafafa;
+     }
+input:focus, textarea:focus { 
+      outline: none;
+      border-color: var(--accent);
+      background: #fff;
+     }
+.product-card { 
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      background: #f8fafc;
+      text-align: center;
+     }
+.product-name {  font-weight: 700; font-size: 1.1rem; margin-bottom: 4px;  }
+.product-meta {  font-size: 0.85rem; color: #6b7280; margin-bottom: 12px;  }
+.product-actions {  display: flex; gap: 8px; justify-content: center;  }
+.mini-btn { 
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      border: none;
+      cursor: pointer;
+     }
+.mini-btn-add {  background: var(--success); color: white;  }
+.mini-btn-edit {  background: #f3f4f6; color: var(--text);  }
+.mini-btn-delete {  background: var(--danger); color: white;  }
+.cart-header { 
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 1.2rem;
+     }
+.cart-scanner-input { 
+      padding: 14px 20px;
+      border: none;
+      font-size: 1.1rem;
+      outline: none;
+      width: 100%;
+     }
+.cart-items { 
+      flex: 1;
+      padding: 16px 20px;
+      overflow-y: auto;
+     }
+.cart-item { 
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--border);
+     }
+.cart-total-area { 
+      padding: 16px 20px;
+      border-top: 2px solid var(--border);
+      text-align: right;
+     }
+.total-label {  font-size: 0.9rem; color: #6b7280;  }
+.total-value {  font-size: 1.3rem; font-weight: 700; color: var(--text);  }
+.checkout-controls { 
+      padding: 16px 20px;
+      background: #f9fafb;
+      border-top: 1px solid var(--border);
+     }
+.change-row { 
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+     }
+.change-input {  flex: 1;  }
+.calc-result { 
+      margin-top: 10px;
+      text-align: right;
+      font-weight: 600;
+      color: var(--success);
+     }
+</style>
+</head>
+<body>
+  <header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">Учёт ТМЦ</div>
+  <div class="header-actions"></div>
+</header>
+
+  <main>
+    <!-- ЛЕВАЯ ЧАСТЬ: Приём и список товаров -->
+    <div class="left-panel">
+
+      <!-- Приём нового товара -->
+      <div class="action-card">
+        <div class="card-title">Приём товара</div>
+        <label>Наименование товара</label>
+        <input type="text" id="new-product-name" placeholder="Например: Ручка шариковая">
+        <label>Штрих-код</label>
+        <input type="text" id="new-product-barcode" placeholder="1234567890">
+        <label>Количество</label>
+        <input type="number" id="new-product-qty" placeholder="Сколько штук">
+        <label>Стоимость за штуку, ₽</label>
+        <input type="number" id="new-product-price" placeholder="Цена одной штуки">
+        <button type="button" class="btn btn-primary" style="margin-top:20px;" onclick="addProduct()">Добавить товар</button>
+      </div>
+
+      <!-- Список всех товаров -->
+      <div class="action-card">
+        <div class="card-title">Все товары (остатки)</div>
+        <p style="color:#6b7280; font-size:0.9rem;">Товары с нулевым остатком скрыты</p>
+        <div class="products-grid" id="products-list">
+          <!-- Карточки товаров будут здесь -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ПРАВАЯ ЧАСТЬ: Корзина и касса -->
+    <div class="right-panel">
+      <div class="cart-header">Корзина</div>
+
+      <!-- Сканер: поле, куда вводится штрих-код -->
+      <input type="text" class="cart-scanner-input" id="cart-scanner" placeholder="Сканируйте штрих-код (Enter)" onkeydown="handleScannerEnter(event)">
+
+      <div class="cart-items" id="cart-items">
+        <!-- Товары в корзине -->
+      </div>
+
+      <div class="cart-total-area">
+        <div class="total-label">Итого к оплате:</div>
+        <div class="total-value" id="cart-total">0 ₽</div>
+      </div>
+
+      <div class="checkout-controls">
+        <button type="button" class="btn btn-primary" onclick="toggleCalculator()">✅ Рассчитать сдачу</button>
+
+        <div id="calculator-area" style="display:none; margin-top:15px;">
+          <label>Внесено покупателем, ₽</label>
+          <input type="number" class="change-input" id="customer-payment" placeholder="Сумма, которую дал клиент">
+          <div class="calc-result" id="change-result"></div>
+          <button type="button" class="btn btn-success" style="width:auto; margin-top:10px;" onclick="finishSale()">Готово</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="pochta-db.js"></script>
+<script>
+    const STORAGE_KEY = 'db_tmc_products_v1';
+    const CART_STORAGE_KEY = 'db_tmc_cart_v1';
+
+    // Загрузка товаров
+    function getProducts() {
+      const arr = PDB.load(STORAGE_KEY, []);
+      return Array.isArray(arr) ? arr : [];
+    }
+
+    function saveProducts(products) {
+      PDB.save(STORAGE_KEY, products);
+    }
+
+    let products = getProducts();
+
+    // Загрузка корзины
+    function getCart() {
+      const stored = localStorage.getItem(CART_STORAGE_KEY);
+      if (!stored) return [];
+      try {
+        return JSON.parse(stored);
+      } catch (e) {
+        console.error('Ошибка чтения корзины', e);
+        return [];
+      }
+    }
+
+    function saveCart(cart) {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    }
+
+    let cart = getCart();
+
+    // Отрисовка списка товаров
+    function renderProductsList() {
+      const container = document.getElementById('products-list');
+      container.innerHTML = '';
+      products.forEach((p, idx) => {
+        if (p.qty <= 0) return; // Скрываем товары с нулевым количеством
+        const card = document.createElement('div');
+        card.className = 'product-card';
+        card.innerHTML = `
+          <div class="product-name">${p.name}</div>
+          <div class="product-meta">ШК: ${p.barcode}<br>Остаток: ${p.qty} шт.<br>Цена: ${p.price} ₽</div>
+          <div class="product-actions">
+            <button class="mini-btn mini-btn-add" onclick="addToCart('${p.barcode}')">В корзину</button>
+            <button class="mini-btn mini-btn-edit" onclick="editProduct(${idx})">Изменить</button>
+            <button class="mini-btn mini-btn-delete" onclick="deleteProduct(${idx})">Удалить</button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // Добавление товара
+    function addProduct() {
+      const name = document.getElementById('new-product-name').value.trim();
+      const barcode = document.getElementById('new-product-barcode').value.trim();
+      const qty = parseInt(document.getElementById('new-product-qty').value, 10);
+      const price = parseFloat(document.getElementById('new-product-price').value);
+
+      if (!name || !barcode || isNaN(qty) || isNaN(price)) {
+        alert('Заполните все поля корректно');
+        return;
+      }
+
+      // Проверка на дубли штрих-кода
+      const exists = products.find(p => p.barcode === barcode);
+      if (exists) {
+        // Если товар уже есть — увеличиваем количество
+        exists.qty += qty;
+        saveProducts(products);
+        alert(`Количество товара "${name}" увеличено на ${qty}`);
+      } else {
+        products.push({ name, barcode, qty, price });
+        saveProducts(products);
+        alert('Товар добавлен');
+      }
+
+      document.getElementById('new-product-name').value = '';
+      document.getElementById('new-product-barcode').value = '';
+      document.getElementById('new-product-qty').value = '';
+      document.getElementById('new-product-price').value = '';
+
+      renderProductsList();
+    }
+
+    // Редактирование товара
+    function editProduct(index) {
+      const p = products[index];
+      const newQty = prompt('Новое количество:', p.qty);
+      if (newQty === null) return;
+      const parsedQty = parseInt(newQty, 10);
+      if (isNaN(parsedQty)) return;
+
+      p.qty = parsedQty;
+      saveProducts(products);
+      renderProductsList();
+    }
+
+    // Удаление товара (из списка, не из корзины)
+    function deleteProduct(index) {
+      if (!confirm('Удалить товар из списка?')) return;
+      products.splice(index, 1);
+      saveProducts(products);
+      renderProductsList();
+    }
+
+    // Добавление в корзину по штрих-коду
+    function addToCart(barcode) {
+      const product = products.find(p => p.barcode === barcode);
+      if (!product || product.qty <= 0) {
+        alert('Товар не найден или закончился');
+        return;
+      }
+
+      const existing = cart.find(c => c.barcode === barcode);
+      if (existing) {
+        existing.qty++;
+      } else {
+        cart.push({ barcode, name: product.name, price: product.price, qty: 1 });
+      }
+      product.qty--; // Уменьшаем остаток
+      saveProducts(products);
+      saveCart(cart);
+      renderCart();
+      renderProductsList(); // Перерисовать список, чтобы убрать товар, если он кончился
+    }
+
+      // Сканер: Enter добавляет товар в корзину
+      function handleScannerEnter(e) {
+        if (e.key === 'Enter') {
+          const input = document.getElementById('cart-scanner');
+          const barcode = input.value.trim();
+          input.value = ''; // Очистить поле
+          addToCart(barcode);
+        }
+      }
+
+      // Отрисовка корзины
+      function renderCart() {
+        const container = document.getElementById('cart-items');
+        container.innerHTML = '';
+        let total = 0;
+        cart.forEach(item => {
+          const lineTotal = item.price * item.qty;
+          total += lineTotal;
+          const div = document.createElement('div');
+          div.className = 'cart-item';
+          div.innerHTML = `
+            <div>
+              <div><strong>${item.name}</strong></div>
+              <small style="color:#6b7280;">ШК: ${item.barcode}, ${item.price} ₽ × ${item.qty}</small>
+            </div>
+            <div style="font-weight:700; color:var(--accent);">${lineTotal} ₽</div>
+          `;
+          container.appendChild(div);
+        });
+        document.getElementById('cart-total').textContent = total + ' ₽';
+      }
+
+      // Калькулятор сдачи
+      let isCalculatorOpen = false;
+      function toggleCalculator() {
+        const area = document.getElementById('calculator-area');
+        isCalculatorOpen = !isCalculatorOpen;
+        area.style.display = isCalculatorOpen ? 'block' : 'none';
+        if (isCalculatorOpen) {
+          document.getElementById('customer-payment').focus();
+          calculateChange();
+        } else {
+          document.getElementById('change-result').textContent = '';
+        }
+      }
+
+      function calculateChange() {
+        const total = parseInt(document.getElementById('cart-total').textContent.replace(/\s/g, ''), 10) || 0;
+        const paid = parseFloat(document.getElementById('customer-payment').value) || 0;
+        const change = paid - total;
+        const resultEl = document.getElementById('change-result');
+
+        if (paid === 0) {
+          resultEl.textContent = '';
+          return;
+        }
+
+        if (change < 0) {
+          resultEl.textContent = 'Недостаточно средств! Нужно ещё: ' + Math.abs(change) + ' ₽';
+          resultEl.style.color = 'var(--danger)';
+        } else {
+          resultEl.textContent = 'Сдача: ' + change + ' ₽';
+          resultEl.style.color = 'var(--success)';
+        }
+      }
+
+      document.getElementById('customer-payment').addEventListener('input', calculateChange);
+
+      function finishSale() {
+        if (!isCalculatorOpen) return;
+        const total = parseInt(document.getElementById('cart-total').textContent.replace(/\s/g, ''), 10) || 0;
+        const paid = parseFloat(document.getElementById('customer-payment').value) || 0;
+        const change = paid - total;
+
+        if (change < 0) {
+          alert('Недостаточно средств для завершения продажи!');
+          return;
+        }
+
+        // Очищаем корзину и сохраняем
+        cart = [];
+        saveCart(cart);
+        renderCart();
+
+        // Сбрасываем калькулятор
+        isCalculatorOpen = false;
+        document.getElementById('calculator-area').style.display = 'none';
+        document.getElementById('customer-payment').value = '';
+        document.getElementById('change-result').textContent = '';
+
+        alert('Продажа завершена! Сдача: ' + change + ' ₽');
+      }
+
+      // Инициализация при загрузке
+      renderProductsList();
+      renderCart();
+    </script>
+  </body>
+</html>
+
