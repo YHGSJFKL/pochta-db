@@ -36,6 +36,11 @@
   <pre id="dirty">—</pre>
   <div class="muted">Пусто = все изменения уже отправлены в облако.</div>
 </div>
+<div class="panel">
+  <h1>Служебное</h1>
+  <button class="btn sec" onclick="cleanTest()">Удалить тестовые ключи br999001_* и br999002_* (локально и в облаке)</button>
+  <div id="cleanres" class="muted" style="margin-top:8px"></div>
+</div>
 <script>
 const SB = {url:'https://oszemsxrupjjbnmdfpgb.supabase.co', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zemVtc3hydXBqamJubWRmcGdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODg1MDksImV4cCI6MjExMzg2NDUwOX0.LK3dsCElJQjy6SyxXcPso-VKKLZoo2aivJpe-6gsa2s'};
 function hh(extra){const h={'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'application/json'};if(extra)for(const n in extra)h[n]=extra[n];return h;}
@@ -72,6 +77,19 @@ async function refresh(){
       (cv!==null && Array.isArray(lv) && cv.length>=lv.length?'<span class="muted">синхронизировано</span>':'<button class="btn" onclick="restore(\''+k+'\')">Восстановить в облако</button>')+'</td>';
     tbl.appendChild(tr);
   });
+}
+async function cleanTest(){
+  const out = [];
+  for (const k of Object.keys(localStorage)) {
+    if (/^br999(001|002)_/.test(k)) { localStorage.removeItem(k); out.push('локально: ' + k); }
+  }
+  try {
+    const r = await fetch(SB.url+'/rest/v1/app_data?key=like.br999*',{method:'DELETE',headers:hh({'Prefer':'return=representation'})});
+    const del = await r.json();
+    out.push('в облаке удалено строк: ' + (Array.isArray(del) ? del.length : '?'));
+  } catch(e) { out.push('облако: ошибка ' + e.message); }
+  document.getElementById('cleanres').innerHTML = '<span class="ok">' + out.join('; ') + '</span>';
+  refresh();
 }
 refresh();
 </script>
