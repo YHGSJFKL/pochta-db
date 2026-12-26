@@ -178,6 +178,7 @@ document.getElementById('nbCreate').addEventListener('click', function () {
   var name = document.getElementById('nbName').value.trim();
   if (!idx) { showToast('Введите индекс отделения'); return; }
   if (/\s/.test(idx)) { showToast('Индекс — без пробелов'); return; }
+  if (idx === '000000') { showToast('Этот индекс зарезервирован для администратора'); return; }
   var arr = branchesList();
   for (var i = 0; i < arr.length; i++) {
     if (String(arr[i].index) === idx) { showToast('Отделение с таким индексом уже есть'); return; }
