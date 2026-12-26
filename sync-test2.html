@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Диагностика 2 — Почта ДБ</title>
+<style>body{font-family:monospace;background:#f4f6f9;padding:16px;white-space:pre-wrap;font-size:15px}</style>
+</head>
+<body>
+<div id="out">Загрузка…</div>
+<script>
+var LOG = [];
+var origFetch = window.fetch;
+window.fetch = function (u, opts) {
+  opts = opts || {};
+  var url = String(u);
+  var meth = opts.method || 'GET';
+  var res = origFetch(u, opts);
+  if (url.indexOf('supabase') !== -1) {
+    LOG.push('>> ' + meth + ' ' + (url.indexOf('/rest/v1/') !== -1 ? url.slice(url.indexOf('/rest/v1/')).slice(0, 80) : url.slice(0, 80)));
+    res.then(function (r) { LOG.push('<< ' + meth + ' -> ' + r.status); render(); }).catch(function (e) { LOG.push('<< ' + meth + ' -> ОШИБКА ' + (e && e.message || e)); render(); });
+  }
+  return res;
+};
+function render() { document.getElementById('out').textContent = LOG.join('\n') + '\n---\nlocalStorage: ' + localStorage.length + ' ключей'; }
+render();
+</script>
+<script src="https://yhgsjfkl.github.io/pochta-db/pochta-db.js?v=10&amp;t=2"></script>
+<script>
+setTimeout(function () {
+  var s = LOG.join('\n');
+  s += '\n---\nИТОГ: PDB есть: ' + (typeof window.PDB !== 'undefined');
+  if (typeof window.PDB !== 'undefined') {
+    s += '\ncloudConfigured: ' + PDB.cloudConfigured() + ' | firstPullReady: ' + PDB.firstPullReady();
+  }
+  s += '\nключей в localStorage: ' + localStorage.length;
+  try { s += '\nотделений в реестре: ' + JSON.parse(localStorage.getItem('pdb_branches') || '[]').length; } catch (e) { s += '\nреестр: ошибка чтения'; }
+  document.getElementById('out').textContent = s;
+}, 15000);
+</script>
+</body>
+</html>
