@@ -95,6 +95,7 @@ tbody tr:hover { background: #f9fafb; }
 .drawer-empty { text-align: center; color: #9ca3af; padding: 30px 10px; } 
 
 .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal-overlay.open { display: flex; }
 .modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
 .modal-actions { display: flex; gap: 12px; margin-top: 20px; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
@@ -261,6 +262,7 @@ header, main { position: relative; z-index: 1; }
     <div class="login-sub">Введите индекс отделения — он же пароль входа</div>
     <input id="loginPass" type="password" inputmode="numeric" placeholder="Индекс отделения" autocomplete="off">
     <button class="btn btn-primary btn-full" id="loginGo" style="margin-top:12px">Войти</button>
+    <button class="btn btn-secondary btn-full" id="loginAdmin" style="margin-top:8px">&#9881;&#65039; Настройки администратора</button>
     <div class="login-err" id="loginErr"></div>
   </div>
 </div>
@@ -442,6 +444,11 @@ function tryLogin() {
   var val = document.getElementById('loginPass').value.trim();
   var errEl = document.getElementById('loginErr');
   if (!val) { errEl.textContent = 'Введите индекс отделения'; return; }
+  if (val === ADMIN_PASSWORD) {
+    sessionStorage.setItem('pdb_admin_ok', '1');
+    location.href = 'admin.html';
+    return;
+  }
   var found = null;
   PDB.branches().forEach(function (b) { if (String(b.index) === val) found = b; });
   if (!found) {
@@ -463,6 +470,9 @@ function tryLogin() {
 }
 document.getElementById('loginGo').addEventListener('click', tryLogin);
 document.getElementById('loginPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryLogin(); });
+document.getElementById('loginAdmin').addEventListener('click', function () {
+  location.href = 'admin.html';
+});
 
 document.getElementById('adminBtn').addEventListener('click', function () {
   if (sessionStorage.getItem('pdb_admin_ok') === '1') { location.href = 'admin.html'; return; }
