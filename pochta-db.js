@@ -260,6 +260,21 @@ var PDB = (function () {
       setTimeout(initialUpload, 5000); /* облако недоступно — повторяем, пока не выгрузится */
     });
   }
+  /* Защита от «залипшего» черновика реестра: если локальный реестр — это нетронутая заготовка
+     (единственное отделение 000001 «Главное отделение»), снимаем с неё dirty-флаг,
+     чтобы pull с облака мог перезаписать её настоящим реестром */
+  (function () {
+    try {
+      var d0 = lsLoad('pdb_dirty', {});
+      if (d0['pdb_branches']) {
+        var lb = JSON.parse(localStorage.getItem('pdb_branches') || '[]');
+        if (lb.length === 1 && lb[0] && lb[0].index === '000001' && lb[0].name === 'Главное отделение') {
+          delete d0['pdb_branches'];
+          lsSave('pdb_dirty', d0);
+        }
+      }
+    } catch (eSeed) {}
+  })();
   if (ready) {
     pullLoop();
     initialUpload();
