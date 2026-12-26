@@ -174,7 +174,7 @@ header, main { position: relative; z-index: 1; }
 <header>
   <a href="index.html" class="back-btn" title="Обновить">&#8635;</a>
   <div class="page-title">Почта ДБ</div>
-  <div class="header-actions"><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip" id="branchChip">Отделение</span></div>
+  <div class="header-actions"><button class="btn btn-secondary btn-sm" id="switchBtn" title="Выйти и выбрать другое отделение">&#8646; Сменить отделение</button><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip" id="branchChip">Отделение</span></div>
 </header>
 <main class="index-main">
   <div class="hero">
@@ -461,6 +461,10 @@ document.getElementById('loginGo').addEventListener('click', tryLogin);
 document.getElementById('loginPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryLogin(); });
 document.getElementById('loginAdmin').addEventListener('click', function () {
   location.href = 'admin.html';
+});
+document.getElementById('switchBtn').addEventListener('click', function () {
+  PDB.exitBranch();
+  location.reload();
 });
 
 ensureSeed();
