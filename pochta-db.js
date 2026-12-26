@@ -28,6 +28,7 @@ var PDB = (function () {
   var ready = !!(cfg.url && cfg.key);
   var BRANCH_KEY = 'pdb_branch';
   var INTERNAL = ['pdb_config', 'pdb_last_sync', 'pdb_dirty', 'pdb_branch'];
+  var pullOk = false;
 
   /* Разделы приложения: группы и страницы (используется index и admin) */
   var FEATURES = [
@@ -161,6 +162,7 @@ var PDB = (function () {
   function pullLoop() {
     if (!ready) return;
     remoteGet(lastSync ? new Date(lastSync - 5000).toISOString() : null).then(function (rows) {
+      pullOk = true;
       if (Array.isArray(rows) && rows.length) applyRemote(rows);
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
@@ -193,14 +195,34 @@ var PDB = (function () {
   /* Первый запуск: если облако пустое — выгрузить всё локальное */
   function initialUpload() {
     remoteGet(null).then(function (rows) {
-      if (Array.isArray(rows) && rows.length) return;
+      pullOk = true;
+      rows = Array.isArray(rows) ? rows : [];
+      var cloudKeys = {};
+      rows.forEach(function (r) { if (r && r.key) cloudKeys[r.key] = true; });
       var items = [];
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
         if (INTERNAL.indexOf(k) !== -1 || k.indexOf('pdb_migrated_') === 0) continue;
+        if (cloudKeys[k]) continue;
         var raw = localStorage.getItem(k);
         if (raw === null) continue;
         try { items.push({ key: k, value: JSON.parse(raw), updated_at: new Date().toISOString() }); } catch (e) {}
+      }
+      /* слияние реестра отделений: добавляем только недостающие индексы, ничего не затирая */
+      if (cloudKeys['pdb_branches']) {
+        try {
+          var cv = (rows.filter(function (r) { return r.key === 'pdb_branches'; })[0] || {}).value;
+          cv = Array.isArray(cv) ? cv : [];
+          var lv = JSON.parse(localStorage.getItem('pdb_branches') || '[]');
+          var map = {};
+          cv.forEach(function (b) { if (b && b.index) map[String(b.index)] = b; });
+          lv.forEach(function (b) { if (b && b.index && !map[String(b.index)]) map[String(b.index)] = b; });
+          var merged = Object.keys(map).map(function (k2) { return map[k2]; });
+          if (merged.length > cv.length) {
+            items.push({ key: 'pdb_branches', value: merged, updated_at: new Date().toISOString() });
+            lsSave('pdb_branches', merged);
+          }
+        } catch (e2) {}
       }
       if (items.length) return remoteUpsert(items);
     }).catch(function () {});
@@ -423,6 +445,8 @@ var PDB = (function () {
     hasFeature: hasFeature,
     enterBranch: enterBranch,
     exitBranch: exitBranch,
+    cloudConfigured: function () { return ready; },
+    firstPullReady: function () { return pullOk || !ready; },
     msgs: msgs,
     sendMsg: sendMsg,
     unreadFor: unreadFor,
