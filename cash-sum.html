@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Сумма в кассе — Почта ДБ</title>
+  <style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+main.with-drawer { padding-right: 392px; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input[type="checkbox"] { width: auto; padding: 0; transform: scale(1.15); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-success { background: var(--success); color: #fff; } .btn-success:hover { background: #047857; }
+.btn-delivery { background: var(--delivery); color: #fff; } .btn-delivery:hover { background: #d95308; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.mini-btn-add { background: var(--success); color: #fff; } .mini-btn-add:hover { background: #047857; }
+.mini-btn-print { background: #fff; color: var(--accent); border: 1px solid var(--accent); } .mini-btn-print:hover { background: #eff6ff; }
+.remove-btn { background: var(--danger); color: #fff; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-family: inherit; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; background: var(--panel); }
+th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: #f8fafc; color: var(--text); font-weight: 600; }
+tbody tr:hover { background: #f9fafb; }
+.action-cell button { border: none; background: none; cursor: pointer; padding: 6px; }
+.status-badge { padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600; display: inline-block; }
+.status-new { background: #fef3c7; color: #92400e; }
+.status-office { background: #e0f2fe; color: #075985; }
+.status-transit { background: var(--warning); color: #fff; }
+.status-delivery { background: var(--delivery); color: #fff; }
+.status-delivered { background: var(--success); color: #fff; }
+.status-returned { background: var(--danger); color: #fff; }
+.status-archived { background: #e5e7eb; color: #6b7280; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.card-subtitle { font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.empty-cell { text-align: center; padding: 32px; color: #9ca3af; }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; } 
+
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; } 
+main { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.left-panel { flex: 1; min-width: 400px; }
+.right-panel { flex: 1; min-width: 380px; }
+.panel-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+.history-list { display:flex; flex-direction:column; gap:10px; max-height:520px; overflow-y:auto; }
+.history-item { display:flex; justify-content:space-between; align-items:center; gap:12px; border:1px solid var(--border); border-radius:10px; padding:12px 14px; background:#fff; }
+.history-meta { font-size:.85rem; color:var(--muted); margin-top:3px; }
+.history-amount { font-weight:800; color:var(--accent); font-size:1.1rem; white-space:nowrap; }
+.history-actions { display:flex; gap:6px; }
+
+/* ==== сохранённые стили страницы ==== */
+main {  flex: 1; display: flex; gap: 20px; padding: 20px;  }
+input:focus {  outline: none; border-color: var(--accent); background: #fff;  }
+.panel-header { 
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 20px;
+     }
+.history-list { 
+      max-height: 600px;
+      overflow-y: auto;
+     }
+.history-item { 
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 12px;
+      background: #fafbfc;
+     }
+.history-meta { 
+      font-size: 0.85rem;
+      color: #6b7280;
+      margin-bottom: 8px;
+     }
+.history-amount { 
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 12px 0;
+     }
+.history-actions { 
+      display: flex;
+      gap: 10px;
+     }
+.mini-btn { 
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      border: none;
+      cursor: pointer;
+     }
+.mini-btn-print {  background: white; color: var(--accent); border: 1px solid var(--accent);  }
+.mini-btn-print:hover {  background: #eff6ff;  }
+.mini-btn-delete {  background: var(--danger); color: white;  }
+.mini-btn-delete:hover {  background: #dc2626;  }
+</style>
+</head>
+<body>
+  <header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">Сумма в кассе</div>
+  <div class="header-actions"></div>
+</header>
+
+  <main>
+    <!-- ЛЕВАЯ ПАНЕЛЬ: добавление пересчёта -->
+    <div class="left-panel">
+      <div class="action-card">
+        <div class="card-title">Новый пересчёт кассы</div>
+        <label>Сумма в кассе, ₽</label>
+        <input type="number" id="cash-amount" placeholder="Например: 15430">
+
+        <button type="button" class="btn btn-primary btn-full" style="margin-top:24px;" onclick="addCashRecord()">Добавить отметку в истории</button>
+        <p style="margin-top:12px; font-size:0.85rem; color:#6b7280;">
+          Дата, время и «дата формирования отчёта» заполняются автоматически.
+        </p>
+      </div>
+    </div>
+
+    <!-- ПРАВАЯ ПАНЕЛЬ: история -->
+    <div class="right-panel">
+      <div class="panel-header">История пересчётов кассы</div>
+      <div class="history-list" id="history-list">
+        <!-- История выводится здесь -->
+      </div>
+    </div>
+  </main>
+
+  <script src="pochta-db.js"></script>
+<script>
+    const STORAGE_KEY_CASH = 'db_cash_records_v2';
+
+    function getRecords() {
+      const arr = PDB.load(STORAGE_KEY_CASH, []);
+      return Array.isArray(arr) ? arr : [];
+    }
+
+    function saveRecords(records) {
+      PDB.save(STORAGE_KEY_CASH, records);
+    }
+
+    let records = getRecords();
+
+    // Отрисовка истории
+    function renderHistory() {
+      const container = document.getElementById('history-list');
+      container.innerHTML = '';
+      // Новые сверху
+      records.slice().reverse().forEach((r, idx) => {
+        const div = document.createElement('div');
+        div.className = 'history-item';
+        div.innerHTML = `
+          <div class="history-meta">
+            <strong>Пересчёт №${idx + 1}</strong><br>
+            Дата и время: ${r.date_check} ${r.time_check}
+          </div>
+          <div class="history-amount">${r.amount} ₽</div>
+          <div class="history-actions">
+            <button class="mini-btn mini-btn-print" onclick="printCashReport(${idx})">🖨 Печать (Ф‑39)</button>
+            <button class="mini-btn mini-btn-delete" onclick="deleteRecord(${idx})">Удалить</button>
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    // Добавление нового пересчёта
+    function addCashRecord() {
+      const amountInput = document.getElementById('cash-amount');
+      const amountStr = amountInput.value.trim();
+      const amount = parseFloat(amountStr);
+
+      if (isNaN(amount) || amount < 0) {
+        alert('Введите корректную сумму (число ≥ 0)');
+        return;
+      }
+
+      const now = new Date();
+      const dateCheck = now.toLocaleDateString('ru-RU');
+      const timeCheck = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const dateReport = now.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+      const newRecord = {
+        amount: amount,
+        date_check: dateCheck,
+        time_check: timeCheck,
+        date_report: dateReport
+      };
+
+      records.push(newRecord);
+      saveRecords(records);
+      renderHistory();
+
+      amountInput.value = '';
+      alert('Отметка о пересчёте добавлена в историю');
+    }
+
+    // Удаление записи
+    function deleteRecord(index) {
+      if (!confirm('Удалить эту отметку о пересчёте?')) return;
+      records.splice(index, 1);
+      saveRecords(records);
+      renderHistory();
+    }
+
+    // Печать формы Ф‑39 в отдельном окне
+    function printCashReport(index) {
+      const r = records[index];
+
+      // Создаём отдельное окно для печати — только форма
+      const printWindow = openPrintWindow();
+      printWindow.document.open();
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <title>Форма Ф‑39</title>
+          <style>
+            body { font-family: Arial, sans-serif; margin: 30px; background: white; }
+            h2 { text-align: center; }
+            .row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+            .label { font-weight: bold; }
+            .value { text-align: right; }
+            .divider { border-top: 2px solid black; margin: 25px 0; }
+            .signatures { display: flex; justify-content: space-between; margin-top: 40px; }
+            .sig-block { width: 45%; }
+            .line { border-bottom: 1px solid black; width: 100%; margin-top: 35px; }
+          </style>
+        </head>
+        <body>
+          <h2>Форма Ф‑39 — Отчёт о пересчёте кассы</h2>
+          <div class="row">
+            <span class="label">Дата пересчёта:</span>
+            <span class="value">${r.date_check}</span>
+          </div>
+          <div class="row">
+            <span class="label">Время пересчёта:</span>
+            <span class="value">${r.time_check}</span>
+          </div>
+          <div class="row">
+            <span class="label">Сумма в кассе:</span>
+            <span class="value">${r.amount.toLocaleString()} ₽</span>
+          </div>
+          <div class="row">
+            <span class="label">Дата формирования отчёта:</span>
+            <span class="value">${r.date_report}</span>
+          </div>
+          <div class="divider"></div>
+          <div class="signatures">
+            <div class="sig-block">
+              <div>Кассир</div>
+              <div class="line"></div>
+              <div>(подпись)</div>
+            </div>
+            <div class="sig-block">
+              <div>Ответственный</div>
+              <div class="line"></div>
+              <div>(подпись)</div>
+            </div>
+          </div>
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+      // Сразу вызываем печать в новом окне
+      printWindow.print();
+    }
+
+    // Инициализация
+    renderHistory();
+  
+function openPrintWindow() {
+  var f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(f);
+  var w = f.contentWindow;
+  var origPrint = w.print.bind(w);
+  w.print = function() { origPrint(); setTimeout(function(){ try { f.remove(); } catch(e){} }, 30000); };
+  return w;
+}
+</script>
+</body>
+</html>
