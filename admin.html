@@ -65,6 +65,19 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .editor { display: none; }
 .editor.open { display: block; }
 .hidden { display: none !important; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab { padding: 10px 18px; border-radius: 8px; background: #fff; border: 1px solid var(--border); font-weight: 600; cursor: pointer; font-family: inherit; font-size: .95rem; transition: all .2s; }
+.tab:hover { border-color: var(--accent); }
+.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.admin-msg-log { height: 360px; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; }
+.msg-bubble { max-width: 72%; padding: 9px 12px; border-radius: 12px; font-size: .93rem; line-height: 1.35; word-break: break-word; }
+.msg-bubble.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.msg-bubble.them { align-self: flex-start; background: #e8edf4; border-bottom-left-radius: 4px; }
+.msg-who { font-size: .72rem; opacity: .75; margin-bottom: 2px; font-weight: 700; }
+.msg-time { display: block; font-size: .7rem; opacity: .7; margin-top: 3px; }
+.msg-empty { color: var(--muted); font-size: .9rem; text-align: center; margin: auto; }
+.msg-row { display: flex; gap: 8px; margin-top: 12px; }
+.msg-row input { flex: 1; }
 </style>
 </head>
 <body>
@@ -83,6 +96,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   </div>
 
   <div id="adminArea" class="hidden">
+    <div class="tabs">
+      <button class="tab active" id="tabBranches">Отделения</button>
+      <button class="tab" id="tabMsgs">Сообщения</button>
+    </div>
+    <div id="secBranches">
     <div class="action-card">
       <div class="card-title">Новое отделение</div>
       <div class="zone-grid" style="margin-top:0">
@@ -114,6 +132,21 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
       <div class="modal-actions">
         <button class="btn btn-primary" id="edSave">Сохранить доступы</button>
         <button class="btn btn-secondary" id="edCancel">Отмена</button>
+      </div>
+    </div>
+    </div>
+
+    <div id="secMsgs" class="hidden">
+      <div class="action-card">
+        <div class="card-title">Сообщения с отделениями</div>
+        <label for="msgTarget">Кому писать</label>
+        <select id="msgTarget"><option value="ALL">Всем отделениям</option></select>
+        <div class="admin-msg-log" id="adminMsgLog" style="margin-top:14px"></div>
+        <div class="msg-row">
+          <input id="adminMsgText" maxlength="2000" placeholder="Текст сообщения\u2026">
+          <button class="btn btn-primary" id="adminMsgSend">Отправить</button>
+        </div>
+        <div class="hint-box">Написанные здесь сообщения доставляются в отделения мгновенно: у них снизу справа появится кнопка с числом непрочитанных, а новое сообщение выскочит сверху.</div>
       </div>
     </div>
   </div>
@@ -275,8 +308,90 @@ document.getElementById('gatePass').addEventListener('keydown', function (e) { i
   setInterval(function () {
     var now = JSON.stringify(branchesList());
     if (now !== prev) { prev = now; renderBranches(); }
+    if (!document.getElementById('secMsgs').classList.contains('hidden')) {
+      renderMsgTarget();
+      renderAdminChat(false);
+    }
   }, 2000);
 })();
+
+/* --- сообщения --- */
+function showTab(t) {
+  document.getElementById('tabBranches').classList.toggle('active', t === 'b');
+  document.getElementById('tabMsgs').classList.toggle('active', t === 'm');
+  document.getElementById('secBranches').classList.toggle('hidden', t !== 'b');
+  document.getElementById('secMsgs').classList.toggle('hidden', t !== 'm');
+  if (t === 'm') { renderMsgTarget(); renderAdminChat(true); }
+}
+document.getElementById('tabBranches').addEventListener('click', function () { showTab('b'); });
+document.getElementById('tabMsgs').addEventListener('click', function () { showTab('m'); });
+
+function msgsList() { return loadJSON('pdb_messages', []); }
+function msgTime(ts) {
+  var d = new Date(ts);
+  return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + ' '
+    + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+function renderMsgTarget() {
+  var sel = document.getElementById('msgTarget');
+  var cur = sel.value;
+  var read = loadJSON('pdb_admin_msg_read', 0);
+  var opts = '<option value="ALL">Всем отделениям</option>';
+  branchesList().forEach(function (b) {
+    var n = msgsList().filter(function (m) { return m.from === b.index && m.to === 'admin' && m.ts > read; }).length;
+    opts += '<option value="' + escapeHtml(b.index) + '">' + escapeHtml(b.index)
+      + (b.name ? ' \u00b7 ' + escapeHtml(b.name) : '') + (n ? ' — новых: ' + n : '') + '</option>';
+  });
+  sel.innerHTML = opts;
+  var ok = false;
+  for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === cur) ok = true;
+  if (ok) sel.value = cur;
+  else if (sel.options.length) sel.value = sel.options[0].value;
+}
+function renderAdminChat(markReadNow) {
+  var t = document.getElementById('msgTarget').value;
+  if (!t) return;
+  var log = document.getElementById('adminMsgLog');
+  var arr = msgsList().filter(function (m) {
+    if (t === 'ALL') return m.to === 'ALL';
+    return (m.from === 'admin' && m.to === t) || (m.from === t && m.to === 'admin');
+  }).sort(function (a, b) { return a.ts - b.ts; });
+  if (!arr.length) {
+    log.innerHTML = '<div class="msg-empty">Пока нет сообщений. Напишите первым.</div>';
+  } else {
+    var html = '';
+    arr.forEach(function (m) {
+      var me = m.from === 'admin';
+      var who = me ? (m.to === 'ALL' ? 'Администрация \u00b7 всем' : 'Администрация') : 'Отделение ' + escapeHtml(m.from);
+      html += '<div class="msg-bubble ' + (me ? 'me' : 'them') + '">'
+        + '<div class="msg-who">' + who + '</div>'
+        + escapeHtml(m.text)
+        + '<span class="msg-time">' + msgTime(m.ts) + '</span></div>';
+    });
+    log.innerHTML = html;
+    log.scrollTop = log.scrollHeight;
+  }
+  if (markReadNow) {
+    var readTs = loadJSON('pdb_admin_msg_read', 0);
+    var hasNew = msgsList().some(function (m) { return m.from !== 'admin' && m.ts > readTs; });
+    if (hasNew) saveJSON('pdb_admin_msg_read', Date.now());
+  }
+  renderMsgTarget();
+}
+document.getElementById('msgTarget').addEventListener('change', function () { renderAdminChat(true); });
+document.getElementById('adminMsgSend').addEventListener('click', function () {
+  var t = document.getElementById('msgTarget').value;
+  if (!t) return;
+  var text = document.getElementById('adminMsgText').value.trim();
+  if (!text) { showToast('Введите текст сообщения'); return; }
+  var arr = msgsList();
+  arr.push({ id: 'M' + Date.now() + '_' + Math.floor(Math.random() * 1000), from: 'admin', to: t, text: text.slice(0, 2000), ts: Date.now() });
+  saveJSON('pdb_messages', arr);
+  document.getElementById('adminMsgText').value = '';
+  showToast('Отправлено: ' + (t === 'ALL' ? 'всем отделениям' : 'отделение ' + t));
+  renderAdminChat(true);
+});
+document.getElementById('adminMsgText').addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('adminMsgSend').click(); });
 </script>
 </body>
 </html>
