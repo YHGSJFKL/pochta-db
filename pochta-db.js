@@ -197,7 +197,7 @@ var PDB = (function () {
       var items = [];
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (k.indexOf('pdb_') === 0) continue;
+        if (INTERNAL.indexOf(k) !== -1 || k.indexOf('pdb_migrated_') === 0) continue;
         var raw = localStorage.getItem(k);
         if (raw === null) continue;
         try { items.push({ key: k, value: JSON.parse(raw), updated_at: new Date().toISOString() }); } catch (e) {}
@@ -231,13 +231,172 @@ var PDB = (function () {
       var info = branchInfo();
       var chipEl = ha.querySelector('.header-chip');
       if (chipEl) chipEl.textContent = 'Отделение ' + (info && info.name ? info.name + ' \u00b7 ' : '') + branch();
-      var btn = document.createElement('button');
-      btn.className = 'btn btn-secondary btn-sm';
-      btn.style.whiteSpace = 'nowrap';
-      btn.textContent = '\u21c4 Сменить отделение';
-      btn.title = 'Выйти и выбрать другое отделение';
-      btn.onclick = function () { PDB.exitBranch(); location.href = 'index.html'; };
-      ha.appendChild(btn);
+    } catch (e) {}
+  })();
+
+  /* --- сообщения --- */
+  var MSG_KEY = 'pdb_messages';
+  function msgs() { return lsLoad(MSG_KEY, []); }
+  function sendMsg(from, to, text) {
+    if (!text) return;
+    var arr = msgs();
+    arr.push({ id: 'M' + Date.now() + '_' + Math.floor(Math.random() * 1000), from: from, to: to, text: String(text).slice(0, 2000), ts: Date.now() });
+    lsSave(MSG_KEY, arr);
+    if (!ready) return;
+    var d = lsLoad('pdb_dirty', {}); d[MSG_KEY] = 1; lsSave('pdb_dirty', d);
+    schedulePush();
+  }
+  function unreadFor(branchIdx) {
+    var read = lsLoad('pdb_msg_read_' + branchIdx, 0);
+    return msgs().filter(function (m) { return m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL') && m.ts > read; }).length;
+  }
+  function markRead(branchIdx) { lsSave('pdb_msg_read_' + branchIdx, Date.now()); }
+  function newSince(branchIdx, since) {
+    return msgs().filter(function (m) { return m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL') && m.ts > since; });
+  }
+
+  /* --- виджет сообщений: кнопка справа снизу + баннер сверху --- */
+  (function msgWidget() {
+    try {
+      var b = branch();
+      if (!b) return;
+      var isIndex = !!document.getElementById('loginOverlay');
+      var isPage = !!document.body.getAttribute('data-feature');
+      if (!isIndex && !isPage) return;
+      if (document.getElementById('msgFab')) return;
+      var CSS = ''
+        + '.msg-fab{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:#005bff;color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;z-index:2500;border:none;transition:transform .2s,background .2s;font-family:inherit}'
+        + '.msg-fab:hover{background:#0044cc;transform:scale(1.06)}'
+        + '.msg-fab .msg-badge{position:absolute;top:-5px;right:-5px;background:#ef4444;color:#fff;border-radius:12px;font-size:.72rem;font-weight:700;padding:2px 7px;display:none}'
+        + '.msg-fab .msg-badge.on{display:block}'
+        + '.msg-panel{position:fixed;right:20px;bottom:88px;width:380px;max-width:92vw;height:460px;max-height:72vh;background:#fff;border:1px solid #d1d5db;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.25);display:none;flex-direction:column;z-index:2600;overflow:hidden;font-family:inherit}'
+        + '.msg-panel.open{display:flex}'
+        + '.msg-head{padding:12px 14px;background:#f8fafc;border-bottom:1px solid #d1d5db;font-weight:700;display:flex;justify-content:space-between;align-items:center;font-size:.95rem;color:#1a252f}'
+        + '.msg-head .msg-close{background:none;border:none;font-size:18px;cursor:pointer;color:#6b7280;padding:2px 6px;font-family:inherit}'
+        + '.msg-log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f8fafc}'
+        + '.msg-bubble{max-width:82%;padding:9px 12px;border-radius:12px;font-size:.93rem;line-height:1.35;word-break:break-word}'
+        + '.msg-bubble.me{align-self:flex-end;background:#005bff;color:#fff;border-bottom-right-radius:4px}'
+        + '.msg-bubble.them{align-self:flex-start;background:#e8edf4;border-bottom-left-radius:4px}'
+        + '.msg-who{font-size:.72rem;opacity:.8;margin-bottom:2px;font-weight:700}'
+        + '.msg-time{display:block;font-size:.7rem;opacity:.7;margin-top:3px}'
+        + '.msg-empty{color:#6b7280;font-size:.9rem;text-align:center;margin:auto}'
+        + '.msg-input-row{padding:10px;border-top:1px solid #d1d5db;display:flex;gap:8px;background:#fff}'
+        + '.msg-input-row input{flex:1;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:.95rem;font-family:inherit;background:#fff;color:#1a252f}'
+        + '.msg-input-row input:focus{outline:none;border-color:#005bff}'
+        + '.msg-input-row button{padding:10px 14px;background:#005bff;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;font-family:inherit}'
+        + '.msg-input-row button:hover{background:#0044cc}'
+        + '.msg-banner{position:fixed;top:14px;left:50%;margin-left:-240px;width:480px;max-width:92vw;background:#1a252f;color:#fff;padding:13px 20px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:2800;font-size:.95rem;opacity:0;transform:translateY(-12px);transition:opacity .35s,transform .35s;pointer-events:none}'
+        + '.msg-banner.show{opacity:1;transform:translateY(0)}'
+        + '.msg-banner .mb-title{font-weight:700;margin-bottom:3px;font-size:.8rem;color:#8fb9ff;text-transform:uppercase;letter-spacing:.4px}';
+      var st = document.createElement('style');
+      st.textContent = CSS;
+      document.head.appendChild(st);
+
+      var fab = document.createElement('button');
+      fab.id = 'msgFab';
+      fab.className = 'msg-fab';
+      fab.title = 'Сообщения';
+      fab.innerHTML = '&#9993;';
+      var badge = document.createElement('span');
+      badge.className = 'msg-badge';
+      fab.appendChild(badge);
+
+      var panel = document.createElement('div');
+      panel.className = 'msg-panel';
+      panel.innerHTML = '<div class="msg-head"><span>Сообщения</span><button class="msg-close" title="Закрыть">&times;</button></div>'
+        + '<div class="msg-log"></div>'
+        + '<div class="msg-input-row"><input type="text" maxlength="2000" placeholder="Ответить администрации\u2026"><button type="button">Отправить</button></div>';
+
+      document.body.appendChild(fab);
+      document.body.appendChild(panel);
+
+      var log = panel.querySelector('.msg-log');
+      var inp = panel.querySelector('.msg-input-row input');
+      var sBtn = panel.querySelector('.msg-input-row button');
+
+      function esc(s) {
+        return (s === null || s === undefined ? '' : String(s))
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+      }
+      function timeStr(ts) {
+        var d = new Date(ts);
+        return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      }
+      function updateBadge() {
+        var n = unreadFor(b);
+        badge.textContent = n > 99 ? '99+' : String(n);
+        badge.className = 'msg-badge' + (n ? ' on' : '');
+      }
+      function render() {
+        var arr = msgs().filter(function (m) {
+          return m.to === b || m.to === 'ALL' || m.from === b;
+        }).sort(function (x, y) { return x.ts - y.ts; });
+        if (!arr.length) {
+          log.innerHTML = '<div class="msg-empty">Сообщений пока нет.<br>Напишите администрации \u2014 она это увидит.</div>';
+        } else {
+          var html = '';
+          arr.forEach(function (m) {
+            var me = m.from === b;
+            var who = me ? 'Отделение ' + b : (m.to === 'ALL' ? 'Администрация \u00b7 всем' : 'Администрация');
+            html += '<div class="msg-bubble ' + (me ? 'me' : 'them') + '">'
+              + '<div class="msg-who">' + esc(who) + '</div>'
+              + esc(m.text)
+              + '<span class="msg-time">' + timeStr(m.ts) + '</span></div>';
+          });
+          log.innerHTML = html;
+          log.scrollTop = log.scrollHeight;
+        }
+        updateBadge();
+      }
+      function toggle() {
+        panel.classList.toggle('open');
+        if (panel.classList.contains('open')) {
+          render();
+          markRead(b);
+          updateBadge();
+          inp.focus();
+        }
+      }
+      fab.addEventListener('click', toggle);
+      panel.querySelector('.msg-close').addEventListener('click', function () { panel.classList.remove('open'); });
+      function doSend() {
+        var t = inp.value.trim();
+        if (!t) return;
+        sendMsg(b, 'admin', t);
+        inp.value = '';
+        render();
+      }
+      sBtn.addEventListener('click', doSend);
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSend(); });
+
+      var banner = document.createElement('div');
+      banner.className = 'msg-banner';
+      document.body.appendChild(banner);
+      var seenKey = 'pdb_msg_seen_' + b;
+      var seen;
+      try {
+        var raw = localStorage.getItem(seenKey);
+        seen = raw === null ? Date.now() : (parseInt(raw, 10) || 0);
+        localStorage.setItem(seenKey, String(seen));
+      } catch (e2) { seen = Date.now(); }
+      var hideTimer = null;
+      function poll() {
+        updateBadge();
+        if (panel.classList.contains('open')) render();
+        var news = newSince(b, seen);
+        if (news.length) {
+          seen = news[news.length - 1].ts;
+          try { localStorage.setItem(seenKey, String(seen)); } catch (e3) {}
+          var m = news[news.length - 1];
+          banner.innerHTML = '<div class="mb-title">' + (m.to === 'ALL' ? 'Всем отделениям' : 'Сообщение администрации') + '</div>' + esc(m.text);
+          banner.classList.add('show');
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(function () { banner.classList.remove('show'); }, 5200);
+        }
+      }
+      poll();
+      setInterval(poll, 2500);
     } catch (e) {}
   })();
 
@@ -258,6 +417,11 @@ var PDB = (function () {
     saveBranches: saveBranches,
     hasFeature: hasFeature,
     enterBranch: enterBranch,
-    exitBranch: exitBranch
+    exitBranch: exitBranch,
+    msgs: msgs,
+    sendMsg: sendMsg,
+    unreadFor: unreadFor,
+    markRead: markRead,
+    newSince: newSince
   };
 })();
