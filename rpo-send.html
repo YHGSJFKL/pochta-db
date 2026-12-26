@@ -146,12 +146,19 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 </div>
 <div id="toast" class="toast"></div>
 
-<script src="pochta-db.js?v=12"></script>
+<script src="pochta-db.js?v=13"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
 const PENDING_KEY = 'rpo_pending_send';
-const FORMS_KEY = 'rpo_send_forms';
+/* Единые и обычные формы теперь общие для всех отделений (ключ без префикса):
+   форму, напечатанную здесь, можно принять на приёме в любом отделении */
+const FORMS_KEY = 'pdb_rpo_forms';
+const LEGACY_FORMS_KEY = 'rpo_send_forms';
+function branchTitle() {
+  const info = PDB.branchInfo();
+  return (info && info.name ? info.name : 'отделение') + ' · ' + (PDB.branch() || '');
+}
 let master = [], pending = [];
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -302,6 +309,7 @@ function openSendAll() {
     id: 'A' + Date.now(),
     unified: true,
     date: todayStr(),
+    from: branchTitle(),
     items: pending.map(function(p) {
       const m = findTrack(p.track) || {};
       return { track: p.track, type: m.type || 'Письмо' };
@@ -333,7 +341,7 @@ function printForm(fid) {
     + '.sign{margin-top:36px;display:flex;justify-content:space-between;}'
     + '.line{border-bottom:1px solid #000;width:200px;margin-top:30px;}'
     + '</style></head><body>'
-    + '<h2>Почта ДБ — отделение 192611</h2>'
+    + '<h2>Почта ДБ — ' + escapeHtml(branchTitle()) + '</h2>'
     + '<div class="sub">Сопроводительная форма исходящего отправления от ' + escapeHtml(f.date) + '</div>'
     + '<table>'
     + '<tr><td class="label">Трек-номер</td><td>' + escapeHtml(f.track) + '</td></tr>'
@@ -372,7 +380,7 @@ function printUnified(fid) {
     + '.label{width:40%;font-weight:bold;background:#f3f4f6;} .bc{text-align:center;margin:20px 0;}'
     + '.sign{margin-top:44px;display:flex;justify-content:space-between;} .line{border-bottom:1px solid #000;width:200px;margin-top:30px;}'
     + '</style></head><body>'
-    + '<h2>Почта ДБ — отделение 192611</h2>'
+    + '<h2>Почта ДБ — ' + escapeHtml(branchTitle()) + '</h2>'
     + '<div class="sub">Единая сопроводительная форма отправки от ' + escapeHtml(f.date) + '</div>'
     + '<table>'
     + rows
@@ -412,6 +420,19 @@ document.getElementById('drawerScan').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') addScan(this.value);
 });
 document.getElementById('drawerScan').focus();
+/* Перенос старых локальных форм этого отделения в общий реестр (однократно) */
+(function migrateForms() {
+  try {
+    const old = loadJSON(LEGACY_FORMS_KEY, []);
+    if (!old.length) return;
+    const g = loadJSON(FORMS_KEY, []);
+    const ids = {};
+    g.forEach(function(f) { ids[f.id] = f; });
+    let added = false;
+    old.forEach(function(f) { if (!ids[f.id]) { g.push(f); added = true; } });
+    if (added) saveJSON(FORMS_KEY, g);
+  } catch (e) {}
+})();
 loadData();
 setInterval(function() {
   const sp = JSON.stringify(loadJSON(PENDING_KEY, []));
