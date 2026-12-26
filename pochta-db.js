@@ -257,13 +257,14 @@ var PDB = (function () {
 
   /* --- виджет сообщений: кнопка справа снизу + баннер сверху --- */
   (function msgWidget() {
+    function tryStart() {
     try {
       var b = branch();
-      if (!b) return;
+      if (!b) return false;
       var isIndex = !!document.getElementById('loginOverlay');
       var isPage = !!document.body.getAttribute('data-feature');
-      if (!isIndex && !isPage) return;
-      if (document.getElementById('msgFab')) return;
+      if (!isIndex && !isPage) return false;
+      if (document.getElementById('msgFab')) return false;
       var CSS = ''
         + '.msg-fab{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:#005bff;color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;z-index:2500;border:none;transition:transform .2s,background .2s;font-family:inherit}'
         + '.msg-fab:hover{background:#0044cc;transform:scale(1.06)}'
@@ -397,7 +398,11 @@ var PDB = (function () {
       }
       poll();
       setInterval(poll, 2500);
-    } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+    }
+    tryStart();
+    setInterval(tryStart, 1500);
   })();
 
   return {
