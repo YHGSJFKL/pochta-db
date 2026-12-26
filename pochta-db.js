@@ -475,6 +475,19 @@ var PDB = (function () {
     setInterval(tryStart, 1500);
   })();
 
+  /* Запись в чужое хранилище (ключ целиком, например br192300_rpo_master_db):
+     используется приёмом входящей почты для переноса отправлений между отделениями.
+     Запись помечается dirty и уходит в облако — другие устройства увидят изменение */
+  function saveForeign(pk, v) {
+    try { localStorage.setItem(pk, JSON.stringify(v)); }
+    catch (e) { alert('Не удалось сохранить данные (возможно, память браузера переполнена).'); return false; }
+    if (ready) {
+      var d = lsLoad('pdb_dirty', {}); d[pk] = 1; lsSave('pdb_dirty', d);
+      schedulePush();
+    }
+    return true;
+  }
+
   return {
     FEATURES: FEATURES,
     load: function (k, d) { return lsLoad(prefix(k), d); },
@@ -496,6 +509,7 @@ var PDB = (function () {
     exitBranch: exitBranch,
     cloudConfigured: function () { return ready; },
     firstPullReady: function () { return pullOk || !ready; },
+    saveForeign: saveForeign,
     msgs: msgs,
     sendMsg: sendMsg,
     unreadFor: unreadFor,
