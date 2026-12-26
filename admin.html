@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки — Почта ДБ</title>
+<style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input[type="checkbox"] { width: auto; padding: 0; transform: scale(1.3); cursor: pointer; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.action-card, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.muted { color: var(--muted); }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; }
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; }
+.clock-chip { background: #f3f4f6; color: var(--muted); font-weight: 600; padding: 8px 12px; border-radius: 8px; font-size: .9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.zone-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-top: 6px; }
+.zone-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; box-shadow: var(--card-shadow); }
+.zone-title { font-weight: 700; font-size: 1.05rem; margin-bottom: 12px; }
+.zone-links { display: flex; flex-direction: column; gap: 8px; }
+.zone-link { display: flex; justify-content: flex-start; align-items: center; gap: 10px; padding: 10px 14px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-weight: 500; transition: all .2s; cursor: pointer; font-size: .95rem; }
+.zone-link:hover { background: #eff6ff; border-color: var(--accent); }
+.branch-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.branch-row .b-idx { font-weight: 800; font-size: 1.15rem; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.branch-row .b-name { color: var(--muted); font-size: .95rem; }
+.branch-row .b-count { font-size: .88rem; color: var(--accent); font-weight: 700; }
+.branch-actions { display: flex; gap: 8px; }
+.editor { display: none; }
+.editor.open { display: block; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" class="back-btn">&larr; Главное меню</a>
+  <div class="page-title">Настройки &middot; Почта ДБ</div>
+  <div class="header-actions"><span class="clock-chip" id="clockChip">&mdash;</span></div>
+</header>
+<main>
+  <div class="action-card" id="gateCard">
+    <div class="card-title">Режим администратора</div>
+    <label for="gatePass">Пароль администратора</label>
+    <input type="password" id="gatePass" placeholder="Пароль" autocomplete="off">
+    <div style="margin-top:16px"><button class="btn btn-primary btn-full" id="gateGo">Войти в настройки</button></div>
+  </div>
+
+  <div id="adminArea" class="hidden">
+    <div class="action-card">
+      <div class="card-title">Новое отделение</div>
+      <div class="zone-grid" style="margin-top:0">
+        <div>
+          <label for="nbIndex">Индекс отделения (он же пароль входа)</label>
+          <input id="nbIndex" placeholder="Например 040102" maxlength="10">
+        </div>
+        <div>
+          <label for="nbName">Название (необязательно)</label>
+          <input id="nbName" placeholder="Например Отделение на Ленина">
+        </div>
+      </div>
+      <div style="margin-top:16px"><button class="btn btn-primary" id="nbCreate">Создать отделение</button></div>
+      <div class="hint-box">Каждое отделение — отдельная база: свои РПО, клиенты, касса и отчёты. Оператор входит индексом на главной странице; на каждом компьютере достаточно один раз выбрать отделение. Доступы настраиваются после создания.</div>
+    </div>
+
+    <div class="action-card" style="margin-top:20px">
+      <div class="card-title">Отделения</div>
+      <div id="branchList"></div>
+    </div>
+
+    <div class="action-card editor" id="editorCard" style="margin-top:20px">
+      <div class="card-title" id="editorTitle">Доступы отделения</div>
+      <label for="edName">Название отделения</label>
+      <input id="edName" placeholder="Название">
+      <div style="font-weight:700;margin:18px 0 4px">Что доступно операторам этого отделения</div>
+      <div class="muted" style="font-size:.9rem;margin-bottom:10px">Отмеченные разделы появятся в меню отделения. Индекс отделения — это пароль входа; чтобы сменить его, создайте новое отделение и удалите старое.</div>
+      <div id="editorGroups"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="edSave">Сохранить доступы</button>
+        <button class="btn btn-secondary" id="edCancel">Отмена</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+<script src="pochta-db.js"></script>
+<script>
+
+function loadJSON(key, def) { return PDB.load(key, def); }
+function saveJSON(key, val) { PDB.save(key, val); }
+function escapeHtml(s) {
+  return (s === null || s === undefined ? '' : String(s))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+var ADMIN_PASSWORD = '000000';
+var WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+function tickClock() {
+  var d = new Date();
+  document.getElementById('clockChip').textContent = WD[d.getDay()] + ', ' + d.toLocaleDateString('ru-RU') + ' \u00b7 ' + d.toLocaleTimeString('ru-RU');
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+function branchesList() { return loadJSON('pdb_branches', []); }
+
+function featureCount(features) {
+  var n = 0;
+  PDB.FEATURES.forEach(function (g) { g.items.forEach(function (it) { if (features && features[it.id]) n++; }); });
+  return n;
+}
+function renderBranches() {
+  var arr = branchesList();
+  var box = document.getElementById('branchList');
+  if (!arr.length) {
+    box.innerHTML = '<div class="muted" style="padding:14px 0">Пока нет ни одного отделения. Создайте первое ниже.</div>';
+    return;
+  }
+  var html = '';
+  arr.forEach(function (b) {
+    html += '<div class="branch-row">'
+      + '<div><span class="b-idx">' + escapeHtml(b.index) + '</span>'
+      + '<span class="b-name"> ' + (b.name ? '\u00b7 ' + escapeHtml(b.name) : '') + '</span>'
+      + '<span class="b-count"> \u00b7 доступно разделов: ' + featureCount(b.features) + '/18</span></div>'
+      + '<div class="branch-actions">'
+      + '<button class="mini-btn mini-btn-edit" onclick="openEditor(\'' + escapeHtml(b.index) + '\')">Настройки доступа</button>'
+      + '<button class="mini-btn mini-btn-delete" onclick="deleteBranch(\'' + escapeHtml(b.index) + '\')">Удалить</button>'
+      + '</div></div>';
+  });
+  box.innerHTML = html;
+}
+function saveBranchesList(list) { saveJSON('pdb_branches', list); }
+
+document.getElementById('nbCreate').addEventListener('click', function () {
+  var idx = document.getElementById('nbIndex').value.trim();
+  var name = document.getElementById('nbName').value.trim();
+  if (!idx) { showToast('Введите индекс отделения'); return; }
+  if (/\s/.test(idx)) { showToast('Индекс — без пробелов'); return; }
+  var arr = branchesList();
+  for (var i = 0; i < arr.length; i++) {
+    if (String(arr[i].index) === idx) { showToast('Отделение с таким индексом уже есть'); return; }
+  }
+  arr.push({ index: idx, name: name, features: {} });
+  saveBranchesList(arr);
+  document.getElementById('nbIndex').value = '';
+  document.getElementById('nbName').value = '';
+  showToast('Отделение ' + idx + ' создано');
+  renderBranches();
+  openEditor(idx);
+});
+
+var editingIndex = null;
+function openEditor(idx) {
+  var arr = branchesList();
+  var b = null;
+  for (var i = 0; i < arr.length; i++) if (String(arr[i].index) === idx) b = arr[i];
+  if (!b) return;
+  editingIndex = idx;
+  document.getElementById('editorCard').classList.add('open');
+  document.getElementById('editorTitle').textContent = 'Доступы: отделение ' + b.index;
+  document.getElementById('edName').value = b.name || '';
+  var g = document.getElementById('editorGroups');
+  var html = '<div class="zone-grid">';
+  PDB.FEATURES.forEach(function (grp) {
+    html += '<div class="zone-card"><div class="zone-title">' + escapeHtml(grp.panel) + '</div><div class="zone-links">';
+    grp.items.forEach(function (it) {
+      var on = b.features && b.features[it.id];
+      html += '<label class="zone-link"><input type="checkbox" data-feat="' + it.id + '"' + (on ? ' checked' : '') + '> ' + escapeHtml(it.title) + '</label>';
+    });
+    html += '</div></div>';
+  });
+  html += '</div>';
+  g.innerHTML = html;
+  document.getElementById('editorCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+document.getElementById('edSave').addEventListener('click', function () {
+  if (editingIndex === null) return;
+  var arr = branchesList();
+  for (var i = 0; i < arr.length; i++) {
+    if (String(arr[i].index) !== editingIndex) continue;
+    arr[i].name = document.getElementById('edName').value.trim();
+    var f = {};
+    document.querySelectorAll('#editorGroups input[type="checkbox"]').forEach(function (cb) {
+      if (cb.checked) f[cb.getAttribute('data-feat')] = true;
+    });
+    arr[i].features = f;
+    break;
+  }
+  saveBranchesList(arr);
+  document.getElementById('editorCard').classList.remove('open');
+  editingIndex = null;
+  showToast('Доступы сохранены');
+  renderBranches();
+});
+document.getElementById('edCancel').addEventListener('click', function () {
+  document.getElementById('editorCard').classList.remove('open');
+  editingIndex = null;
+});
+function deleteBranch(idx) {
+  var arr = branchesList();
+  if (arr.length <= 1) { showToast('Нельзя удалить последнее отделение'); return; }
+  if (!confirm('Удалить отделение ' + idx + '? Данные этого отделения останутся в базе, но войти в него будет нельзя.')) return;
+  arr = arr.filter(function (b) { return String(b.index) !== idx; });
+  saveBranchesList(arr);
+  showToast('Отделение удалено');
+  renderBranches();
+}
+
+function unlockAdmin() {
+  if (document.getElementById('gatePass').value !== ADMIN_PASSWORD) { showToast('Неверный пароль администратора'); return; }
+  sessionStorage.setItem('pdb_admin_ok', '1');
+  document.getElementById('gateCard').classList.add('hidden');
+  document.getElementById('adminArea').classList.remove('hidden');
+  renderBranches();
+}
+document.getElementById('gateGo').addEventListener('click', unlockAdmin);
+document.getElementById('gatePass').addEventListener('keydown', function (e) { if (e.key === 'Enter') unlockAdmin(); });
+
+(function init() {
+  if (sessionStorage.getItem('pdb_admin_ok') === '1') {
+    document.getElementById('gateCard').classList.add('hidden');
+    document.getElementById('adminArea').classList.remove('hidden');
+    renderBranches();
+  } else {
+    setTimeout(function () { document.getElementById('gatePass').focus(); }, 100);
+  }
+})();
+
+(function pollBranches() {
+  var prev = '';
+  setInterval(function () {
+    var now = JSON.stringify(branchesList());
+    if (now !== prev) { prev = now; if (sessionStorage.getItem('pdb_admin_ok') === '1') renderBranches(); }
+  }, 2000);
+})();
+</script>
+</body>
+</html>
