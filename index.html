@@ -156,6 +156,15 @@ header, main { position: relative; z-index: 1; }
 @keyframes mqScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .mq-track { animation: none !important; } }
 
+/* --- экран входа --- */
+.login-overlay { position: fixed; inset: 0; z-index: 3000; background: rgba(244,246,249,.78); backdrop-filter: blur(9px); display: none; align-items: center; justify-content: center; }
+.login-overlay.open { display: flex; }
+.login-card { width: 380px; max-width: 92%; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 30px 28px; box-shadow: 0 18px 44px rgba(0,0,0,.18); text-align: center; }
+.login-title { font-size: 1.5rem; font-weight: 800; margin-top: 12px; }
+.login-sub { color: var(--muted); font-size: .95rem; margin: 6px 0 18px; }
+.login-err { color: var(--danger); font-size: .9rem; min-height: 20px; margin-top: 10px; font-weight: 600; }
+.login-mark { width: 64px; height: 64px; margin: 0 auto; border-radius: 16px; background: linear-gradient(120deg, #005bff, #4f9cff); color: #fff; font-size: 30px; display: flex; align-items: center; justify-content: center; }
+
 </style>
 </head>
 <body>
@@ -164,7 +173,7 @@ header, main { position: relative; z-index: 1; }
 <header>
   <a href="index.html" class="back-btn" title="Обновить">&#8635;</a>
   <div class="page-title">Почта ДБ</div>
-  <div class="header-actions"><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip">Отделение 192611</span></div>
+  <div class="header-actions"><button class="btn btn-secondary btn-sm" id="adminBtn" title="Режим администратора">&#9881;&#65039; Настройки</button><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip" id="branchChip">Отделение</span></div>
 </header>
 <main class="index-main">
   <div class="hero">
@@ -172,9 +181,9 @@ header, main { position: relative; z-index: 1; }
       <circle cx="100" cy="100" r="93" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="3.5"/>
       <circle cx="100" cy="100" r="66" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.5"/>
       <defs><path id="pmArc" d="M 100 100 m -79 0 a 79 79 0 1 1 158 0 a 79 79 0 1 1 -158 0" fill="none"/></defs>
-      <text font-size="12.5" font-weight="700" fill="rgba(255,255,255,.92)" letter-spacing="1.5"><textPath href="#pmArc">ПОЧТА ДБ &middot; ОТДЕЛЕНИЕ 192611 &middot; ПОЧТА ДБ &middot; ОТДЕЛЕНИЕ 192611 &middot;</textPath></text>
+      <text font-size="12.5" font-weight="700" fill="rgba(255,255,255,.92)" letter-spacing="1.5"><textPath href="#pmArc" id="pmArcText">ПОЧТА ДБ &middot; ОТДЕЛЕНИЕ 192611 &middot; ПОЧТА ДБ &middot; ОТДЕЛЕНИЕ 192611 &middot;</textPath></text>
       <text x="100" y="84" text-anchor="middle" font-size="11.5" font-weight="700" fill="rgba(255,255,255,.95)" letter-spacing="1.5">ОТДЕЛЕНИЕ</text>
-      <text x="100" y="110" text-anchor="middle" font-size="20" font-weight="800" fill="rgba(255,255,255,.95)">192611</text>
+      <text x="100" y="110" text-anchor="middle" font-size="20" font-weight="800" fill="rgba(255,255,255,.95)" id="pmNum">192611</text>
       <path d="M72 124 h56 M76 132 h48" stroke="rgba(255,255,255,.7)" stroke-width="2" stroke-linecap="round"/>
     </svg>
     <div class="fly-track">
@@ -190,60 +199,82 @@ header, main { position: relative; z-index: 1; }
       </svg>
     </div>
     <div class="hero-title">Почта ДБ</div>
-    <div class="hero-sub">Отделение 192611</div>
+    <div class="hero-sub" id="heroBranch">Отделение</div>
     <div class="hero-date"><b id="heroGreet">&mdash;</b>, <span id="heroDate"></span></div>
   </div>
   <div class="zone-grid">
   <div class="zone-card">
       <div class="zone-title">&#9993;&#65039; Работа с РПО</div>
       <div class="zone-links">
-        <a class="zone-link" href="form.html">Создать РПО<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="journal.html">Журнал РПО<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="rpo-receive.html">Приём входящей почты<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="rpo-send.html">Исходящая почта<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="form" href="form.html">Создать РПО<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="journal" href="journal.html">Журнал РПО<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="rpo-receive" href="rpo-receive.html">Приём входящей почты<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="rpo-send" href="rpo-send.html">Исходящая почта<span class="arrow">&rarr;</span></a>
       </div>
     </div>
     <div class="zone-card">
       <div class="zone-title">&#128722; Продажа ТМЦ</div>
       <div class="zone-links">
-        <a class="zone-link" href="sales-tmc.html">Продажа ТМЦ<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="accounting-tmc.html">Учёт ТМЦ<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="lottery.html">Лотереи<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="sales-tmc" href="sales-tmc.html">Продажа ТМЦ<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="accounting-tmc" href="accounting-tmc.html">Учёт ТМЦ<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="lottery" href="lottery.html">Лотереи<span class="arrow">&rarr;</span></a>
       </div>
     </div>
     <div class="zone-card">
       <div class="zone-title">&#128665; Доставка</div>
       <div class="zone-links">
-        <a class="zone-link" href="postman-task.html">Задание почтальону<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="postman-delivery.html">Доставка отправлений<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="postman-task" href="postman-task.html">Задание почтальону<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="postman-delivery" href="postman-delivery.html">Доставка отправлений<span class="arrow">&rarr;</span></a>
       </div>
     </div>
     <div class="zone-card">
       <div class="zone-title">&#129534; Работа с клиентами</div>
       <div class="zone-links">
-        <a class="zone-link" href="notices.html">Извещения<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="envelopes.html">Конверты<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="notices" href="notices.html">Извещения<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="envelopes" href="envelopes.html">Конверты<span class="arrow">&rarr;</span></a>
       </div>
     </div>
     <div class="zone-card">
       <div class="zone-title">&#128236; Подписки</div>
       <div class="zone-links">
-        <a class="zone-link" href="subscriptions-form.html">Оформление подписок<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="subscriptions-catalog.html">Издания и выпуски<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="subscriptions-delivery.html">Доставка и почтальоны<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="subscriptions-form" href="subscriptions-form.html">Оформление подписок<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="subscriptions-catalog" href="subscriptions-catalog.html">Издания и выпуски<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="subscriptions-delivery" href="subscriptions-delivery.html">Доставка и почтальоны<span class="arrow">&rarr;</span></a>
       </div>
     </div>
     <div class="zone-card">
       <div class="zone-title">&#128202; Отчёты</div>
       <div class="zone-links">
-        <a class="zone-link" href="salaries.html">Заработные платы<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="cash-sum.html">Сумма в кассе<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="shipments-report.html">Отчёт отправлений<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" href="reports-barcodes.html">Штрих-коды<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="salaries" href="salaries.html">Заработные платы<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="cash-sum" href="cash-sum.html">Сумма в кассе<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="shipments-report" href="shipments-report.html">Отчёт отправлений<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="reports-barcodes" href="reports-barcodes.html">Штрих-коды<span class="arrow">&rarr;</span></a>
       </div>
     </div>
   </div>
 </main>
+
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <div class="login-mark">&#9993;&#65039;</div>
+    <div class="login-title">Почта ДБ</div>
+    <div class="login-sub">Введите индекс отделения — он же пароль входа</div>
+    <input id="loginPass" type="password" inputmode="numeric" placeholder="Индекс отделения" autocomplete="off">
+    <button class="btn btn-primary btn-full" id="loginGo" style="margin-top:12px">Войти</button>
+    <div class="login-err" id="loginErr"></div>
+  </div>
+</div>
+<div class="modal-overlay" id="adminModal">
+  <div class="modal" style="width:380px">
+    <div class="card-title" style="border:none;padding-bottom:0;margin-bottom:6px">Режим администратора</div>
+    <label for="adminPass">Пароль администратора</label>
+    <input type="password" id="adminPass" placeholder="Пароль" autocomplete="off">
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="adminCancel">Отмена</button>
+      <button class="btn btn-primary" id="adminGo">Войти</button>
+    </div>
+  </div>
+</div>
 
 <script src="pochta-db.js"></script>
 <script>
@@ -369,15 +400,102 @@ tickClock();
 })();
 setInterval(updateHero, 60000);
 updateHero();
-if (!sessionStorage.getItem('pdb_welcome_seen')) {
+var ADMIN_PASSWORD = '000000';
+function showWelcome(subText) {
+  if (sessionStorage.getItem('pdb_welcome_seen')) return;
   sessionStorage.setItem('pdb_welcome_seen', '1');
   var w = document.createElement('div');
   w.className = 'welcome-toast';
-  w.innerHTML = '<b>' + getGreeting(new Date().getHours()) + '!</b> Добро пожаловать в \u00abПочта ДБ\u00bb<div class="wt-sub">Отделение 192611. Все разделы \u2014 в меню ниже.</div>';
+  w.innerHTML = '<b>' + getGreeting(new Date().getHours()) + '!</b> Добро пожаловать в \u00abПочта ДБ\u00bb<div class="wt-sub">' + subText + '</div>';
   document.body.appendChild(w);
   setTimeout(function() { w.classList.add('hide'); }, 4200);
   setTimeout(function() { w.remove(); }, 5000);
 }
+function allFeaturesOn() {
+  var f = {};
+  PDB.FEATURES.forEach(function (g) { g.items.forEach(function (it) { f[it.id] = true; }); });
+  return f;
+}
+function ensureSeed() {
+  if (!loadJSON('pdb_branches', []).length) {
+    saveJSON('pdb_branches', [{ index: '000001', name: 'Главное отделение', features: allFeaturesOn() }]);
+  }
+}
+function applyBranchUI(info) {
+  document.getElementById('branchChip').textContent = 'Отделение ' + (info.name ? info.name + ' \u00b7 ' : '') + info.index;
+  document.getElementById('heroBranch').textContent = 'Отделение ' + info.index + (info.name ? ' \u00b7 ' + info.name : '');
+  var pmNum = document.getElementById('pmNum'); if (pmNum) pmNum.textContent = info.index;
+  var pmArc = document.getElementById('pmArcText');
+  if (pmArc) pmArc.textContent = 'ПОЧТА ДБ \u00b7 ОТДЕЛЕНИЕ ' + info.index + ' \u00b7 ПОЧТА ДБ \u00b7 ОТДЕЛЕНИЕ ' + info.index + ' \u00b7';
+  document.querySelectorAll('.zone-link').forEach(function (a) {
+    var p = a.getAttribute('data-page');
+    a.style.display = PDB.hasFeature(p) ? '' : 'none';
+  });
+  document.querySelectorAll('.zone-card').forEach(function (card) {
+    var vis = 0;
+    card.querySelectorAll('.zone-link').forEach(function (a) { if (a.style.display !== 'none') vis++; });
+    card.style.display = vis ? '' : 'none';
+  });
+}
+var loginRetries = 0;
+function tryLogin() {
+  var val = document.getElementById('loginPass').value.trim();
+  var errEl = document.getElementById('loginErr');
+  if (!val) { errEl.textContent = 'Введите индекс отделения'; return; }
+  var found = null;
+  PDB.branches().forEach(function (b) { if (String(b.index) === val) found = b; });
+  if (!found) {
+    if (!PDB.branches().length && loginRetries < 8) {
+      loginRetries++;
+      errEl.textContent = 'Загрузка списка отделений\u2026';
+      setTimeout(tryLogin, 700);
+      return;
+    }
+    errEl.textContent = 'Отделение не найдено. Проверьте индекс или обратитесь к администратору.';
+    return;
+  }
+  PDB.enterBranch(val);
+  document.getElementById('loginOverlay').classList.remove('open');
+  document.getElementById('loginPass').value = '';
+  errEl.textContent = '';
+  applyBranchUI(found);
+  showWelcome('Отделение ' + found.index + (found.name ? ' \u00b7 ' + found.name : '') + '. Разделы — в меню ниже.');
+}
+document.getElementById('loginGo').addEventListener('click', tryLogin);
+document.getElementById('loginPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryLogin(); });
+
+document.getElementById('adminBtn').addEventListener('click', function () {
+  if (sessionStorage.getItem('pdb_admin_ok') === '1') { location.href = 'admin.html'; return; }
+  document.getElementById('adminModal').classList.add('open');
+  setTimeout(function () { document.getElementById('adminPass').focus(); }, 50);
+});
+document.getElementById('adminCancel').addEventListener('click', function () {
+  document.getElementById('adminModal').classList.remove('open');
+});
+function adminLogin() {
+  if (document.getElementById('adminPass').value !== ADMIN_PASSWORD) { showToast('Неверный пароль администратора'); return; }
+  sessionStorage.setItem('pdb_admin_ok', '1');
+  location.href = 'admin.html';
+}
+document.getElementById('adminGo').addEventListener('click', adminLogin);
+document.getElementById('adminPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') adminLogin(); });
+
+ensureSeed();
+(function initIndex() {
+  var info = PDB.branchInfo();
+  if (info) {
+    applyBranchUI(info);
+    showWelcome('Отделение ' + info.index + (info.name ? ' \u00b7 ' + info.name : '') + '. Разделы — в меню ниже.');
+  } else {
+    document.getElementById('loginOverlay').classList.add('open');
+    setTimeout(function () { document.getElementById('loginPass').focus(); }, 80);
+  }
+})();
+setInterval(function () {
+  var info = PDB.branchInfo();
+  if (!info) return;
+  applyBranchUI(info);
+}, 2500);
 </script>
 </body>
 </html>
