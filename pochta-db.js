@@ -225,30 +225,71 @@ var PDB = (function () {
   }
   function applyRemote(rows) {
     var dirty = lsLoad('pdb_dirty', {});
+    var changed = false;
     rows.forEach(function (row) {
       if (!row || !row.key) return;
       var remoteVal = row.value === undefined ? null : row.value;
+      /* есть несинхронизированные локальные правки: НЕ затираем их, а сливаем —
+         чужие новые записи появляются, локальные сохраняются и уйдут при следующей отправке */
       if (dirty[row.key]) {
-        /* есть несинхронизированные локальные правки: НЕ затираем их, а сливаем —
-           чужие новые записи появляются, локальные сохраняются и уйдут при следующей отправке */
-        var localVal = lsLoad(row.key, undefined);
-        if (localVal === undefined) {
+        var localValD = lsLoad(row.key, undefined);
+        if (localValD === undefined) {
           try { localStorage.setItem(row.key, JSON.stringify(remoteVal)); } catch (e0) {}
           return;
         }
         if (remoteVal === null || remoteVal === undefined) return;
-        try { localStorage.setItem(row.key, JSON.stringify(mergeValues(localVal, remoteVal, true))); } catch (e1) {}
+        try { localStorage.setItem(row.key, JSON.stringify(mergeValues(localValD, remoteVal, true))); } catch (e1) {}
         return;
       }
-      try { localStorage.setItem(row.key, JSON.stringify(remoteVal)); } catch (e2) {}
+      /* ключ локально отсутствует — просто принимаем удалённое значение */
+      if (localStorage.getItem(row.key) === null) {
+        try { localStorage.setItem(row.key, JSON.stringify(remoteVal)); } catch (e2) {}
+        return;
+      }
+      /* ключ есть и в облаке, и локально: для списков и словарей — слияние вместо затирания.
+         Если локально есть записи, которых в облаке нет (например, данные этого ПК
+         никогда не выгружались) — отправляем их */
+      var lv = lsLoad(row.key, null);
+      var merged = null;
+      try { merged = mergeValues(lv, remoteVal, false); } catch (e3) { merged = remoteVal; }
+      try { localStorage.setItem(row.key, JSON.stringify(merged)); } catch (e4) {}
+      var sameAsRemote = JSON.stringify(merged) === JSON.stringify(remoteVal);
+      if (!sameAsRemote) {
+        dirty[row.key] = 1;
+        changed = true;
+      }
     });
+    if (changed) { lsSave('pdb_dirty', dirty); schedulePush(); }
+  }
+  /* «Осиротевшие» данные: локальные ключи с данными, которых ещё нет в облаке
+     (например, записи, созданные до появления синхронизации) — отправляем */
+  function syncMissing(rows) {
+    var dirty = lsLoad('pdb_dirty', {});
+    var cloudKeys = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) { if (r && r.key) cloudKeys[r.key] = true; });
+    var changed = false;
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (INTERNAL.indexOf(k) !== -1 || k.indexOf('pdb_migrated_') === 0) continue;
+      if (cloudKeys[k]) continue;
+      var v = lsLoad(k, undefined);
+      if (v === undefined) continue;
+      var hasData = Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.keys(v).length > 0 : (v !== null && v !== ''));
+      if (!hasData) continue;
+      dirty[k] = 1;
+      changed = true;
+    }
+    if (changed) { lsSave('pdb_dirty', dirty); schedulePush(); }
   }
   var lastSync = 0;
   function pullLoop() {
     if (!ready) return;
     remoteGet(lastSync ? new Date(lastSync - 5000).toISOString() : null).then(function (rows) {
       pullOk = true;
-      if (Array.isArray(rows) && rows.length) applyRemote(rows);
+      if (Array.isArray(rows)) {
+        if (rows.length) applyRemote(rows);
+        if (!lastSync) syncMissing(rows); /* при первом полном pull выгружаем данные, которых в облаке нет */
+      }
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
     }).catch(function () {});
@@ -275,7 +316,13 @@ var PDB = (function () {
         var val;
         try { val = JSON.parse(raw); } catch (e) { delete d[k]; return; }
         if (cloud[k] !== undefined && cloud[k] !== null) {
-          try { val = mergeValues(val, cloud[k], true); localStorage.setItem(k, JSON.stringify(val)); } catch (e2) {}
+          /* защита от затирания: локальный пустой список/словарь НЕ перезаписывает
+             непустые облачные данные — считаем облако главным, снимаем флаг */
+          var empL = (Array.isArray(val) && !val.length) || (val && typeof val === 'object' && !Array.isArray(val) && !Object.keys(val).length);
+          var rem = cloud[k];
+          var empR = (Array.isArray(rem) && !rem.length) || (rem && typeof rem === 'object' && !Array.isArray(rem) && !Object.keys(rem).length);
+          if (empL && !empR) { delete d[k]; return; }
+          try { val = mergeValues(val, rem, true); localStorage.setItem(k, JSON.stringify(val)); } catch (e2) {}
         }
         items.push({ key: k, value: val, updated_at: new Date().toISOString() });
       });
