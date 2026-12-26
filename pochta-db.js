@@ -27,7 +27,7 @@ var PDB = (function () {
   var cfg = PDB_CONFIG;
   var ready = !!(cfg.url && cfg.key);
   var BRANCH_KEY = 'pdb_branch';
-  var INTERNAL = ['pdb_config', 'pdb_last_sync', 'pdb_dirty', 'pdb_branch'];
+  var INTERNAL = ['pdb_config', 'pdb_last_sync', 'pdb_dirty', 'pdb_branch', 'pdb_branches_bak'];
   var pullOk = false;
 
   /* Разделы приложения: группы и страницы (используется index и admin) */
@@ -84,6 +84,7 @@ var PDB = (function () {
   function branches() { return lsLoad('pdb_branches', []); }
   function saveBranches(list) {
     lsSave('pdb_branches', list);
+    try { localStorage.setItem('pdb_branches_bak', JSON.stringify(list)); } catch (e) {}
     if (!ready) return;
     var d = lsLoad('pdb_dirty', {}); d['pdb_branches'] = 1; lsSave('pdb_dirty', d);
     schedulePush();
@@ -208,24 +209,30 @@ var PDB = (function () {
         if (raw === null) continue;
         try { items.push({ key: k, value: JSON.parse(raw), updated_at: new Date().toISOString() }); } catch (e) {}
       }
-      /* слияние реестра отделений: добавляем только недостающие индексы, ничего не затирая */
-      if (cloudKeys['pdb_branches']) {
-        try {
-          var cv = (rows.filter(function (r) { return r.key === 'pdb_branches'; })[0] || {}).value;
-          cv = Array.isArray(cv) ? cv : [];
-          var lv = JSON.parse(localStorage.getItem('pdb_branches') || '[]');
-          var map = {};
-          cv.forEach(function (b) { if (b && b.index) map[String(b.index)] = b; });
-          lv.forEach(function (b) { if (b && b.index && !map[String(b.index)]) map[String(b.index)] = b; });
-          var merged = Object.keys(map).map(function (k2) { return map[k2]; });
-          if (merged.length > cv.length) {
-            items.push({ key: 'pdb_branches', value: merged, updated_at: new Date().toISOString() });
-            lsSave('pdb_branches', merged);
-          }
-        } catch (e2) {}
-      }
+      /* слияние реестра отделений: добавляем только недостающие индексы, ничего не затирая.
+         источник — бэкап реестра, который pull не затирает */
+      try {
+        var cv = (rows.filter(function (r) { return r.key === 'pdb_branches'; })[0] || {}).value;
+        cv = Array.isArray(cv) ? cv : [];
+        var srcRaw = null;
+        try { srcRaw = localStorage.getItem('pdb_branches_bak') || localStorage.getItem('pdb_branches'); } catch (e4) {}
+        var lv = JSON.parse(srcRaw || '[]');
+        var map = {};
+        cv.forEach(function (b) { if (b && b.index) map[String(b.index)] = b; });
+        lv.forEach(function (b) { if (b && b.index && !map[String(b.index)]) map[String(b.index)] = b; });
+        var merged = Object.keys(map).map(function (k2) { return map[k2]; });
+        if (merged.length > cv.length) {
+          items.push({ key: 'pdb_branches', value: merged, updated_at: new Date().toISOString() });
+          try {
+            localStorage.setItem('pdb_branches', JSON.stringify(merged));
+            localStorage.setItem('pdb_branches_bak', JSON.stringify(merged));
+          } catch (e3) {}
+        }
+      } catch (e2) {}
       if (items.length) return remoteUpsert(items);
-    }).catch(function () {});
+    }).catch(function () {
+      setTimeout(initialUpload, 5000); /* облако недоступно — повторяем, пока не выгрузится */
+    });
   }
   if (ready) {
     pullLoop();
@@ -432,6 +439,7 @@ var PDB = (function () {
     load: function (k, d) { return lsLoad(prefix(k), d); },
     save: function (k, v) {
       var pk = prefix(k);
+      if (pk === 'pdb_branches') { try { localStorage.setItem('pdb_branches_bak', JSON.stringify(v)); } catch (e0) {} }
       try { localStorage.setItem(pk, JSON.stringify(v)); }
       catch (e) { alert('Не удалось сохранить данные (возможно, память браузера переполнена).'); return; }
       if (!ready) return;
