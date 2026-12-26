@@ -1,25 +1,14 @@
 /* ============================================================
-   Почта ДБ — общий облачный слой данных.
+   Почта ДБ — общий облачный слой данных + отделения.
    Работает поверх localStorage: все страницы пишут сюда,
    а этот слой синхронизирует данные через Supabase.
 
-   НАСТРОЙКА (один раз):
-   1. Создай проект на supabase.com
-   2. В SQL Editor выполни:
-      create table if not exists app_data (
-        key text primary key,
-        value jsonb,
-        updated_at timestamptz not null default now()
-      );
-      alter table app_data enable row level security;
-      create policy "podb all" on app_data for all
-        to anon using (true) with check (true);
-   3. Settings → API: скопируй Project URL и anon public key
-   4. Впиши их ниже в url и key (или задай localStorage-ключ
-      pdb_config = {"url":"...","key":"..."} в консоли браузера)
-
-   Без настроек приложение работает в локальном режиме,
-   как раньше (данные только в этом браузере).
+   ОРГАНИЗАЦИЯ ДАННЫХ:
+   - Каждое отделение имеет СВОЙ набор данных: ключи вида
+     br<индекс>_<имя>. Пароль отделения = его индекс.
+   - Список отделений и доступы: ключ pdb_branches (общий,
+     редактируется в режиме администратора, пароль 000000).
+   - Выбранное отделение хранится в localStorage (pdb_branch).
    ============================================================ */
 var PDB_CONFIG = {
   url: 'https://oszemsxrupjjbnmdfpgb.supabase.co',
@@ -37,6 +26,42 @@ var PDB_CONFIG = {
 var PDB = (function () {
   var cfg = PDB_CONFIG;
   var ready = !!(cfg.url && cfg.key);
+  var BRANCH_KEY = 'pdb_branch';
+  var INTERNAL = ['pdb_config', 'pdb_last_sync', 'pdb_dirty', 'pdb_branch'];
+
+  /* Разделы приложения: группы и страницы (используется index и admin) */
+  var FEATURES = [
+    { panel: 'Работа с РПО', items: [
+      { id: 'form', title: 'Создать РПО' },
+      { id: 'journal', title: 'Журнал РПО' },
+      { id: 'rpo-receive', title: 'Приём входящей почты' },
+      { id: 'rpo-send', title: 'Исходящая почта' }
+    ]},
+    { panel: 'Продажа ТМЦ', items: [
+      { id: 'sales-tmc', title: 'Продажа ТМЦ' },
+      { id: 'accounting-tmc', title: 'Учёт ТМЦ' },
+      { id: 'lottery', title: 'Лотереи' }
+    ]},
+    { panel: 'Доставка', items: [
+      { id: 'postman-task', title: 'Задание почтальону' },
+      { id: 'postman-delivery', title: 'Доставка отправлений' }
+    ]},
+    { panel: 'Работа с клиентами', items: [
+      { id: 'notices', title: 'Извещения' },
+      { id: 'envelopes', title: 'Конверты' }
+    ]},
+    { panel: 'Подписки', items: [
+      { id: 'subscriptions-form', title: 'Оформление подписок' },
+      { id: 'subscriptions-catalog', title: 'Издания и выпуски' },
+      { id: 'subscriptions-delivery', title: 'Доставка и почтальоны' }
+    ]},
+    { panel: 'Отчёты', items: [
+      { id: 'salaries', title: 'Заработные платы' },
+      { id: 'cash-sum', title: 'Сумма в кассе' },
+      { id: 'shipments-report', title: 'Отчёт отправлений' },
+      { id: 'reports-barcodes', title: 'Штрих-коды' }
+    ]}
+  ];
 
   function lsLoad(k, d) {
     try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; }
@@ -44,6 +69,65 @@ var PDB = (function () {
   function lsSave(k, v) {
     try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
   }
+  function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  /* --- отделения --- */
+  function branch() {
+    try { return localStorage.getItem(BRANCH_KEY) || ''; } catch (e) { return ''; }
+  }
+  function prefix(k) {
+    if (k.indexOf('pdb_') === 0) return k;
+    var b = branch();
+    return b ? 'br' + b + '_' + k : k;
+  }
+  function branches() { return lsLoad('pdb_branches', []); }
+  function saveBranches(list) {
+    lsSave('pdb_branches', list);
+    if (!ready) return;
+    var d = lsLoad('pdb_dirty', {}); d['pdb_branches'] = 1; lsSave('pdb_dirty', d);
+    schedulePush();
+  }
+  function branchInfo() {
+    var b = branch();
+    if (!b) return null;
+    var arr = branches();
+    for (var i = 0; i < arr.length; i++) {
+      if (String(arr[i].index) === b) return arr[i];
+    }
+    return null;
+  }
+  function hasFeature(f) {
+    var info = branchInfo();
+    return !!(info && info.features && info.features[f]);
+  }
+  /* Вход в отделение: запоминаем выбор и один раз переносим старые
+     «безадресные» данные этого браузера в отделение */
+  function enterBranch(idx) {
+    try { localStorage.setItem(BRANCH_KEY, String(idx)); } catch (e) {}
+    var flag = 'pdb_migrated_' + idx;
+    if (localStorage.getItem(flag)) return;
+    try { localStorage.setItem(flag, '1'); } catch (e) {}
+    var moved = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (!/^(rpo_|db_)/.test(k)) continue;
+      if (localStorage.getItem('br' + idx + '_' + k) !== null) continue;
+      try { localStorage.setItem('br' + idx + '_' + k, localStorage.getItem(k)); } catch (e) { continue; }
+      moved.push(k);
+    }
+    if (moved.length) {
+      if (ready) {
+        var d = lsLoad('pdb_dirty', {});
+        moved.forEach(function (k) { d['br' + idx + '_' + k] = 1; });
+        lsSave('pdb_dirty', d);
+        schedulePush();
+      }
+      moved.forEach(function (k) { lsRemove(k); });
+    }
+  }
+  function exitBranch() { try { localStorage.removeItem(BRANCH_KEY); } catch (e) {} }
+
+  /* --- облако --- */
   function headers(extra) {
     var h = { 'apikey': cfg.key, 'Authorization': 'Bearer ' + cfg.key, 'Content-Type': 'application/json' };
     if (extra) for (var n in extra) h[n] = extra[n];
@@ -66,7 +150,6 @@ var PDB = (function () {
       if (!r.ok) throw new Error('upsert ' + r.status);
     });
   }
-  /* Чужие изменения — в локальное зеркало, кроме ключей с несохранёнными правками */
   function applyRemote(rows) {
     var dirty = lsLoad('pdb_dirty', {});
     rows.forEach(function (row) {
@@ -96,9 +179,10 @@ var PDB = (function () {
     var items = [];
     keys.forEach(function (k) {
       var raw = localStorage.getItem(k);
-      if (raw === null) return;
-      try { items.push({ key: k, value: JSON.parse(raw), updated_at: new Date().toISOString() }); } catch (e) {}
+      if (raw === null) { delete d[k]; return; }
+      try { items.push({ key: k, value: JSON.parse(raw), updated_at: new Date().toISOString() }); } catch (e) { delete d[k]; }
     });
+    lsSave('pdb_dirty', d);
     if (!items.length) return;
     remoteUpsert(items).then(function () {
       var d2 = lsLoad('pdb_dirty', {});
@@ -126,14 +210,54 @@ var PDB = (function () {
     initialUpload();
     setInterval(pullLoop, cfg.pullEvery);
   }
+
+  /* --- контроль доступа и шапка --- */
+  (function enforce() {
+    var feat = null;
+    try { feat = document.body.getAttribute('data-feature'); } catch (e) {}
+    if (!feat) return;
+    var b = branch();
+    if (!b) { location.replace('index.html'); return; }
+    if (!hasFeature(feat)) {
+      try { document.body.style.display = 'none'; } catch (e) {}
+      location.replace('index.html');
+    }
+  })();
+  (function chip() {
+    if (!branch()) return;
+    try {
+      var ha = document.querySelector('.header-actions');
+      if (!ha) return;
+      var info = branchInfo();
+      var chipEl = ha.querySelector('.header-chip');
+      if (chipEl) chipEl.textContent = 'Отделение ' + (info && info.name ? info.name + ' \u00b7 ' : '') + branch();
+      var btn = document.createElement('button');
+      btn.className = 'btn btn-secondary btn-sm';
+      btn.style.whiteSpace = 'nowrap';
+      btn.textContent = '\u21c4 Сменить отделение';
+      btn.title = 'Выйти и выбрать другое отделение';
+      btn.onclick = function () { PDB.exitBranch(); location.href = 'index.html'; };
+      ha.appendChild(btn);
+    } catch (e) {}
+  })();
+
   return {
-    load: function (k, d) { return lsLoad(k, d); },
+    FEATURES: FEATURES,
+    load: function (k, d) { return lsLoad(prefix(k), d); },
     save: function (k, v) {
-      try { localStorage.setItem(k, JSON.stringify(v)); }
+      var pk = prefix(k);
+      try { localStorage.setItem(pk, JSON.stringify(v)); }
       catch (e) { alert('Не удалось сохранить данные (возможно, память браузера переполнена).'); return; }
       if (!ready) return;
-      var d = lsLoad('pdb_dirty', {}); d[k] = 1; lsSave('pdb_dirty', d);
+      var d = lsLoad('pdb_dirty', {}); d[pk] = 1; lsSave('pdb_dirty', d);
       schedulePush();
-    }
+    },
+    branch: branch,
+    branchInfo: branchInfo,
+    branches: branches,
+    saveBranches: saveBranches,
+    hasFeature: hasFeature,
+    enterBranch: enterBranch,
+    exitBranch: exitBranch
   };
 })();
