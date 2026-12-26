@@ -144,12 +144,34 @@ var PDB = (function () {
     });
   }
   function remoteUpsert(items) {
+    /* страховка: одинаковый ключ в одной команде ломает upsert (500) — оставляем последний */
+    var seen = {};
+    var clean = [];
+    (items || []).forEach(function (it) {
+      if (!it || !it.key) return;
+      if (seen[it.key]) { clean[seen[it.key]] = it; return; }
+      seen[it.key] = clean.length;
+      clean.push(it);
+    });
+    items = clean;
     return fetch(cfg.url + '/rest/v1/' + cfg.table, {
       method: 'POST',
       headers: headers({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(items)
     }).then(function (r) {
-      if (!r.ok) throw new Error('upsert ' + r.status);
+      if (r.ok) return;
+      /* групповая запись не прошла — шлём по одной, так доходит всегда */
+      var chain = Promise.resolve();
+      items.forEach(function (it) {
+        chain = chain.then(function () {
+          return fetch(cfg.url + '/rest/v1/' + cfg.table, {
+            method: 'POST',
+            headers: headers({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+            body: JSON.stringify([it])
+          }).then(function (r2) { if (!r2.ok) throw new Error('upsert one ' + r2.status); });
+        });
+      });
+      return chain;
     });
   }
   function applyRemote(rows) {
@@ -210,7 +232,10 @@ var PDB = (function () {
         try { items.push({ key: k, value: JSON.parse(raw), updated_at: new Date().toISOString() }); } catch (e) {}
       }
       /* слияние реестра отделений: добавляем только недостающие индексы, ничего не затирая.
-         источник — бэкап реестра, который pull не затирает */
+         источник — бэкап реестра, который pull не затирает.
+         ВАЖНО: блок работает только если 'pdb_branches' ещё НЕ добавлен из цикла выше —
+         иначе в одной команде upsert окажутся два одинаковых ключа и сервер вернёт 500 */
+      if (cloudKeys['pdb_branches']) {
       try {
         var cv = (rows.filter(function (r) { return r.key === 'pdb_branches'; })[0] || {}).value;
         cv = Array.isArray(cv) ? cv : [];
@@ -229,6 +254,7 @@ var PDB = (function () {
           } catch (e3) {}
         }
       } catch (e2) {}
+      }
       if (items.length) return remoteUpsert(items);
     }).catch(function () {
       setTimeout(initialUpload, 5000); /* облако недоступно — повторяем, пока не выгрузится */
