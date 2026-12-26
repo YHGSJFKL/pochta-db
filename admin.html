@@ -260,7 +260,9 @@ document.getElementById('gateGo').addEventListener('click', unlockAdmin);
 document.getElementById('gatePass').addEventListener('keydown', function (e) { if (e.key === 'Enter') unlockAdmin(); });
 
 (function init() {
-  if (sessionStorage.getItem('pdb_admin_ok') === '1') {
+  if (sessionStorage.getItem('pdb_admin_just') === '1') {
+    // пришли с экрана входа, введя пароль администратора — одноразовый пропуск
+    sessionStorage.removeItem('pdb_admin_just');
     document.getElementById('gateCard').classList.add('hidden');
     document.getElementById('adminArea').classList.remove('hidden');
     renderBranches();
@@ -273,7 +275,7 @@ document.getElementById('gatePass').addEventListener('keydown', function (e) { i
   var prev = '';
   setInterval(function () {
     var now = JSON.stringify(branchesList());
-    if (now !== prev) { prev = now; if (sessionStorage.getItem('pdb_admin_ok') === '1') renderBranches(); }
+    if (now !== prev) { prev = now; renderBranches(); }
   }, 2000);
 })();
 </script>
