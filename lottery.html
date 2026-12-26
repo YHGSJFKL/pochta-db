@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лотереи — Почта ДБ</title>
+<style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-success { background: var(--success); color: #fff; } .btn-success:hover { background: #047857; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.mini-btn-add { background: var(--success); color: #fff; } .mini-btn-add:hover { background: #047857; }
+.mini-btn-print { background: #fff; color: var(--accent); border: 1px solid var(--accent); } .mini-btn-print:hover { background: #eff6ff; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; background: var(--panel); }
+th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: #f8fafc; color: var(--text); font-weight: 600; }
+tbody tr:hover { background: #f9fafb; }
+.action-cell button { border: none; background: none; cursor: pointer; padding: 6px; }
+.status-badge { padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600; display: inline-block; }
+.status-new { background: #fef3c7; color: #92400e; }
+.status-office { background: #e0f2fe; color: #075985; }
+.status-delivery { background: var(--delivery); color: #fff; }
+.status-delivered { background: var(--success); color: #fff; }
+.status-returned { background: var(--danger); color: #fff; }
+.status-archived { background: #e5e7eb; color: #6b7280; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.card-subtitle { font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.empty-cell { text-align: center; padding: 32px; color: #9ca3af; }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; } 
+
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; } 
+
+.lot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+@media (max-width: 900px) { .lot-grid { grid-template-columns: 1fr; } }
+.ticket-check { display: flex; gap: 10px; align-items: center; }
+.ticket-check input { flex: 1; }
+.found-card { margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; align-items: center; gap: 12px; background: #f8fafc; }
+.found-card .t-num { font-size: 1.5rem; font-weight: 800; }
+.found-card .t-sub { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+.stat-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.stat-pill { background: #f8fafc; border: 1px solid var(--border); border-radius: 20px; padding: 6px 14px; font-size: .9rem; }
+.stat-pill b { color: var(--accent); }
+.table-box { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; max-height: 420px; overflow: auto; }
+.add-row { display: flex; gap: 10px; align-items: center; }
+.add-row input { flex: 1; }
+
+/* --- панель продажи --- */
+.drawer { position: fixed; top: 0; right: -420px; width: 400px; bottom: 0; background: var(--panel); box-shadow: -6px 0 20px rgba(0,0,0,0.15); z-index: 90; transition: right .25s; display: flex; flex-direction: column; }
+.drawer.open { right: 0; }
+.drawer-header { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.drawer-top { display: flex; justify-content: space-between; align-items: center; }
+.drawer-title { font-weight: 700; font-size: 1.05rem; }
+.drawer-counter { font-size: .92rem; color: var(--muted); }
+.drawer-counter b { color: var(--accent); }
+.drawer-scan { width: 100%; padding: 10px; }
+.drawer-list { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.sale-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fff; display: flex; gap: 10px; align-items: center; }
+.sale-card .t-num { font-weight: 700; }
+.sale-card .t-sub { font-size: .82rem; color: var(--muted); }
+.sale-card button { margin-left: auto; }
+.drawer-empty { color: #9ca3af; text-align: center; padding: 24px 0; }
+.drawer-footer { padding: 14px 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.change-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.change-row label { margin: 0; white-space: nowrap; font-size: .9rem; }
+.change-row input { width: 110px; padding: 10px; }
+.change-info { margin-left: auto; font-size: .95rem; }
+.change-info b { color: var(--accent); }
+.quick-cash { display: flex; gap: 6px; width: 100%; }
+.win-row { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; background: #fff; font-size: .92rem; }
+.win-row.win { border-color: var(--success); background: #f0fdf4; font-weight: 600; }
+.win-sum { margin-top: 10px; font-weight: 700; }
+
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">Лотереи</div>
+  <div class="header-actions"><button class="btn btn-primary btn-sm" onclick="focusAddForm()">+ Билет</button></div>
+</header>
+
+<main>
+  <div class="lot-grid">
+    <div class="action-card">
+      <div class="card-title">Проверка билета</div>
+      <label>Штрих-код или номер билета</label>
+      <div class="ticket-check">
+        <input id="scanInput" class="mono" placeholder="Скан, Enter" autocomplete="off">
+        <button class="btn btn-primary btn-sm" onclick="checkTicket()">Проверить</button>
+      </div>
+      <div id="foundArea"></div>
+      <div id="winArea"></div>
+      <div class="hint-box">Проверка идёт по всем проведённым тиражам: совпадение 3 чисел — 100 ₽, 4 — 500 ₽, 5 — 1000 ₽, 6 — 5000 ₽. Выигрыш показывается ниже под билетом.</div>
+    </div>
+    <div class="action-card">
+      <div class="card-title">Регистрация тиража</div>
+      <p class="muted" style="font-size:.92rem;">Номер тиража присваивается автоматически (001, 002, &hellip;) и никогда не повторяется. Числа тиража генерируются случайно.</p>
+      <label>Количество чисел в тираже</label>
+      <div class="add-row">
+        <input id="drawCount" type="number" min="1" max="90" value="6">
+        <button class="btn btn-primary btn-sm" onclick="makeDraw()">Провести тираж</button>
+      </div>
+      <button class="btn btn-primary btn-full" style="margin-top:16px;" onclick="openSaleDrawer()">Продажа билетов</button>
+      <div class="stat-row" style="margin-top:18px;">
+        <span class="stat-pill">Тиражей: <b id="stDraws">0</b></span>
+        <span class="stat-pill">Билетов: <b id="stTotal">0</b></span>
+        <span class="stat-pill">Продано: <b id="stSold">0</b></span>
+        <span class="stat-pill">В продаже: <b id="stFree">0</b></span>
+      </div>
+      <button class="btn btn-secondary btn-full btn-sm" style="margin-top:6px;" onclick="printAllTickets()">Печать всех билетов</button>
+    </div>
+  </div>
+  <div class="lot-grid" style="margin-bottom:16px;">
+    <div class="action-card">
+      <div class="card-title">Добавить билет</div>
+      <label>Штрих-код или номер билета</label>
+      <input id="addBarcode" class="mono" placeholder="Отсканируйте или введите">
+      <label>Номера (через запятую)</label>
+      <input id="addNums" class="mono" placeholder="5, 12, 23, 34">
+      <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="addTicket()">Добавить билет</button>
+    </div>
+    <div class="action-card">
+      <div class="card-title">Тиражи</div>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>№ тиража</th><th>Числа</th><th>Дата</th><th></th></tr></thead>
+          <tbody id="drawsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="action-card" style="margin-bottom:20px;">
+    <div class="card-title">Билеты</div>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>Штрих-код</th><th>Номера</th><th>Добавлен</th><th>Статус</th><th>Дата продажи</th><th></th></tr></thead>
+        <tbody id="ticketsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="drawer" id="saleDrawer">
+  <div class="drawer-header">
+    <div class="drawer-top"><div class="drawer-title">Продажа билетов</div><button class="mini-btn mini-btn-edit" onclick="closeSaleDrawer()">Закрыть</button></div>
+    <div class="drawer-counter">Билетов: <b id="saleCount">0</b> · Итого: <b id="saleTotal">0 ₽</b> · Цена билета: 100 ₽</div>
+    <input id="saleScan" class="drawer-scan mono" placeholder="Скан штрих-кода билета, Enter" autocomplete="off">
+  </div>
+  <div class="drawer-list" id="saleList"></div>
+  <div class="drawer-footer">
+    <div class="change-row">
+      <label>Дано, ₽</label>
+      <input id="cashGiven" type="number" min="0" step="1" inputmode="numeric">
+      <div class="change-info">Сдача: <b id="changeValue">—</b></div>
+      <div class="quick-cash">
+        <button type="button" class="mini-btn mini-btn-edit" onclick="quickCash(100)">100</button>
+        <button type="button" class="mini-btn mini-btn-edit" onclick="quickCash(200)">200</button>
+        <button type="button" class="mini-btn mini-btn-edit" onclick="quickCash(500)">500</button>
+        <button type="button" class="mini-btn mini-btn-edit" onclick="quickCash(1000)">1000</button>
+        <button type="button" class="mini-btn mini-btn-ok" onclick="noChange()">Без сдачи</button>
+      </div>
+    </div>
+    <button class="btn btn-primary btn-full" onclick="confirmSale()">Продать</button>
+  </div>
+</div>
+
+
+<script src="pochta-db.js"></script>
+<script>
+
+function loadJSON(key, def) { return PDB.load(key, def); }
+function saveJSON(key, val) { PDB.save(key, val); }
+function escapeHtml(s) {
+  return (s === null || s === undefined ? '' : String(s))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+var CODE39 = {
+  '0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw',
+  '5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn',
+  'A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn',
+  'F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn',
+  'K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn',
+  'P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn',
+  'U':'wwnnnnnnn','V':'nwwnnnnnn','W':'wwwnnnnnn','X':'nwnnwnnnn','Y':'wwnnwnnnn',
+  'Z':'nwwnwnnnn','-':'nwnnnnwnn','.':'wwnnnnwnn',' ':'nwwnnnwnn',
+  '$':'nwnwnwnnn','/':'nwnwnnnwn','+':'nwnnnwnwn','%':'nnnwnwnwn','*':'nwnnwnwnn'
+};
+function code39Svg(text, opts) {
+  opts = opts || {};
+  var narrow = opts.narrow || 2, wide = narrow * 3, height = opts.height || 48,
+      showText = opts.showText !== false, fontSize = opts.fontSize || 14, color = opts.color || '#000';
+  var raw = ('*' + String(text).toUpperCase() + '*').split('').filter(function(ch){ return CODE39[ch] !== undefined; }).join('');
+  if (!raw) return '';
+  var x = 10 * narrow, bars = [];
+  for (var i = 0; i < raw.length; i++) {
+    var pat = CODE39[raw.charAt(i)];
+    for (var j = 0; j < 9; j++) {
+      var w = pat.charAt(j) === 'w' ? wide : narrow;
+      if (j % 2 === 0) bars.push({ x: x, w: w });
+      x += w + (j < 8 ? narrow : 0);
+    }
+  }
+  var width = x + 10 * narrow;
+  var textH = showText ? fontSize + 6 : 0;
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + (height + textH) + '" width="' + width + '" height="' + (height + textH) + '" style="max-width:100%">';
+  bars.forEach(function(b) { svg += '<rect x="' + b.x + '" y="0" width="' + b.w + '" height="' + height + '" fill="' + color + '"/>'; });
+  if (showText) svg += '<text x="' + (width / 2) + '" y="' + (height + fontSize + 2) + '" text-anchor="middle" font-family="monospace" font-size="' + fontSize + '" fill="' + color + '">' + escapeHtml(text) + '</text>';
+  return svg + '</svg>';
+}
+function barcodeInto(el, text, opts) { el.innerHTML = code39Svg(text, opts); }
+function todayStr() { return new Date().toLocaleDateString('ru-RU'); }
+function fmtDate(d) { return d ? d.toLocaleDateString('ru-RU') : ''; }
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+function openPrintWindow() {
+  var f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(f);
+  var w = f.contentWindow;
+  var origPrint = w.print.bind(w);
+  w.print = function() { origPrint(); setTimeout(function(){ try { f.remove(); } catch(e){} }, 30000); };
+  return w;
+}
+function printHtml(title, html) {
+  var w = openPrintWindow();
+  w.document.open();
+  w.document.write('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title>'
+    + '<style>@page { size: A4 portrait; margin: 10mm; } body { font-family: system-ui, -apple-system, Arial, sans-serif; margin: 0; color: #111; }</style>'
+    + '</head><body>' + html + '</body></html>');
+  w.document.close();
+  setTimeout(function(){ try { w.print(); } catch(e){} }, 150);
+} 
+
+const TICKETS_KEY = 'db_lottery_tickets_v2';
+const DRAWS_KEY = 'db_lottery_draws_v1';
+const DRAW_COUNTER_KEY = 'db_lottery_draw_counter';
+const TICKET_PRICE = 100;
+let tickets = [], draws = [], saleItems = [];
+
+function padNum(n) { return String(n).padStart(3, '0'); }
+function normalizeTickets(list) {
+  return list.map(function(t) {
+    return { bc: t.bc || t.num || '', nums: t.nums || '', sold: !!t.sold, dateReg: t.dateReg || '', dateSold: t.dateSold || '' };
+  });
+}
+function loadData() {
+  const rawT = loadJSON(TICKETS_KEY, []);
+  let migrated = false;
+  const normT = rawT.map(function(t) {
+    if (!t.bc) { migrated = true; return { bc: t.num || '', nums: t.nums || '', sold: !!t.sold, dateReg: t.dateReg || '', dateSold: t.dateSold || '' }; }
+    return t;
+  });
+  tickets = normT;
+  if (migrated) saveJSON(TICKETS_KEY, normT);
+  draws = loadJSON(DRAWS_KEY, []);
+  render();
+}
+function ticketNums(t) {
+  return (t.nums || '').split(',').map(function(x) { return String(parseInt(x.trim(), 10)); }).filter(function(x) { return x !== 'NaN'; });
+}
+function winOf(matches) {
+  if (matches >= 6) return 5000;
+  if (matches >= 5) return 1000;
+  if (matches >= 4) return 500;
+  if (matches >= 3) return 100;
+  return 0;
+}
+function render() {
+  document.getElementById('stDraws').textContent = draws.length;
+  document.getElementById('stTotal').textContent = tickets.length;
+  document.getElementById('stSold').textContent = tickets.filter(function(t) { return t.sold; }).length;
+  document.getElementById('stFree').textContent = tickets.filter(function(t) { return !t.sold; }).length;
+  const rows = tickets.slice().reverse().slice(0, 60);
+  document.getElementById('ticketsBody').innerHTML = rows.length === 0
+    ? '<tr><td colspan="6" class="empty-cell">Билетов пока нет. Добавьте билет через форму.</td></tr>'
+    : rows.map(function(t) {
+        const st = t.sold ? '<span class="status-badge status-delivered">Продан</span>' : '<span class="status-badge status-office">В продаже</span>';
+        const bcAttr = escapeHtml(t.bc).replace(/'/g, '&#39;');
+        return '<tr><td class="mono" style="font-weight:700;">' + escapeHtml(t.bc) + '</td>'
+          + '<td class="mono">' + escapeHtml(t.nums || '—') + '</td>'
+          + '<td>' + escapeHtml(t.dateReg || '') + '</td><td>' + st + '</td>'
+          + '<td>' + escapeHtml(t.dateSold || '') + '</td>'
+          + '<td class="action-cell" style="text-align:right; white-space:nowrap;">'
+          + (!t.sold ? '<button type="button" class="mini-btn mini-btn-add" onclick="openSaleDrawer(\'' + bcAttr + '\')">Продать</button> ' : '')
+          + '<button type="button" class="mini-btn mini-btn-print" onclick="printTicket(\'' + bcAttr + '\')">Печать</button></td></tr>';
+      }).join('');
+  const drows = draws.slice().reverse().slice(0, 40);
+  document.getElementById('drawsBody').innerHTML = drows.length === 0
+    ? '<tr><td colspan="4" class="empty-cell">Тиражей пока нет. Проведите первый тираж.</td></tr>'
+    : drows.map(function(d) {
+        return '<tr><td class="mono" style="font-weight:700;">' + escapeHtml(d.n) + '</td>'
+          + '<td class="mono">' + escapeHtml((d.nums || []).join(', ')) + '</td>'
+          + '<td>' + escapeHtml(d.date || '') + '</td>'
+          + '<td class="action-cell" style="text-align:right;"><button type="button" class="mini-btn mini-btn-delete" onclick="deleteDraw(\'' + d.n + '\')">✕</button></td></tr>';
+      }).join('');
+}
+function makeDraw() {
+  const n = parseInt(document.getElementById('drawCount').value, 10) || 0;
+  if (n < 1 || n > 90) { showToast('Количество чисел: от 1 до 90'); return; }
+  const nums = [];
+  while (nums.length < n) {
+    const v = 1 + Math.floor(Math.random() * 90);
+    if (nums.indexOf(v) === -1) nums.push(v);
+  }
+  const counter = (parseInt(loadJSON(DRAW_COUNTER_KEY, 0), 10) || 0) + 1;
+  const d = { n: padNum(counter), nums: nums, date: todayStr() };
+  const fresh = loadJSON(DRAWS_KEY, []);
+  fresh.unshift(d);
+  saveJSON(DRAW_COUNTER_KEY, counter);
+  saveJSON(DRAWS_KEY, fresh);
+  draws = fresh;
+  render();
+  showToast('Тираж № ' + d.n + ' проведён: ' + nums.join(', '));
+}
+function deleteDraw(n) {
+  if (!confirm('Удалить тираж № ' + n + '? Проверка билетов больше не будет учитывать его.')) return;
+  const fresh = loadJSON(DRAWS_KEY, []).filter(function(d) { return d.n !== n; });
+  saveJSON(DRAWS_KEY, fresh);
+  draws = fresh;
+  render();
+}
+function checkTicket() {
+  const raw = (document.getElementById('scanInput').value || '').trim().toUpperCase();
+  if (!raw) return;
+  document.getElementById('scanInput').value = '';
+  const t = tickets.find(function(x) { return String(x.bc || x.num).toUpperCase() === raw; });
+  const area = document.getElementById('foundArea');
+  const winEl = document.getElementById('winArea');
+  if (!t) {
+    area.innerHTML = '<div class="found-card"><div><div class="t-num">—</div><div class="t-sub">Билет со штрих-кодом «' + escapeHtml(raw) + '» не найден в базе</div></div></div>';
+    winEl.innerHTML = '';
+    document.getElementById('scanInput').focus();
+    return;
+  }
+  area.innerHTML = foundHtml(t);
+  winEl.innerHTML = winsHtml(t);
+  document.getElementById('scanInput').focus();
+}
+function foundHtml(t) {
+  const st = t.sold
+    ? '<span class="status-badge status-delivered">Продан' + (t.dateSold ? ' · ' + t.dateSold : '') + '</span>'
+    : '<span class="status-badge status-office">В продаже</span>';
+  return '<div class="found-card">'
+    + '<div style="flex:1;"><div class="t-num">№ ' + escapeHtml(t.bc) + '</div>'
+    + (t.nums ? '<div class="t-sub">Номера: ' + escapeHtml(t.nums) + '</div>' : '')
+    + '<div class="t-sub">Добавлен: ' + escapeHtml(t.dateReg || '') + '</div>'
+    + '<div style="margin-top:6px;">' + st + '</div></div>'
+    + '<div style="text-align:center;">' + code39Svg(t.bc, { narrow: 2, height: 40 }) + '</div>'
+    + '</div>';
+}
+function winsHtml(t) {
+  if (!draws.length) return '<div class="hint-box" style="margin-top:14px;">Тиражей ещё не было — проверить выигрыш нельзя.</div>';
+  const tNums = ticketNums(t);
+  if (!tNums.length) return '<div class="hint-box" style="margin-top:14px;">У билета нет номеров — выигрыш не рассчитать.</div>';
+  let total = 0, rows = '';
+  draws.forEach(function(d) {
+    const dNums = (d.nums || []).map(function(x) { return String(x); });
+    const matches = tNums.filter(function(v) { return dNums.indexOf(v) !== -1; }).length;
+    const w = winOf(matches);
+    total += w;
+    rows += '<div class="win-row ' + (w ? 'win' : '') + '">'
+      + '<span>Тираж № ' + escapeHtml(d.n) + ' — совпадений: <b>' + matches + '</b></span>'
+      + (w ? '<span>' + w.toLocaleString('ru-RU') + ' ₽</span>' : '<span class="muted">без выигрыша</span>')
+      + '</div>';
+  });
+  return '<div class="card-subtitle" style="margin-top:18px;">Проверка по тиражам</div>' + rows
+    + '<div class="win-sum">Итого выигрыш: ' + total.toLocaleString('ru-RU') + ' ₽</div>';
+}
+function addTicket() {
+  const bc = (document.getElementById('addBarcode').value || '').trim().toUpperCase();
+  const nums = (document.getElementById('addNums').value || '').trim();
+  if (!bc) { showToast('Введите или отсканируйте штрих-код билета'); return; }
+  const fresh = loadJSON(TICKETS_KEY, []);
+  if (fresh.some(function(t) { return String(t.bc || t.num).toUpperCase() === bc; })) { showToast('Такой штрих-код уже в базе'); return; }
+  fresh.push({ bc: bc, nums: nums, sold: false, dateReg: todayStr(), dateSold: '' });
+  saveJSON(TICKETS_KEY, fresh);
+  tickets = normalizeTickets(fresh);
+  document.getElementById('addBarcode').value = '';
+  document.getElementById('addNums').value = '';
+  render();
+  showToast('Билет добавлен');
+  document.getElementById('addBarcode').focus();
+}
+function focusAddForm() {
+  const inp = document.getElementById('addBarcode');
+  if (inp.scrollIntoView) inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  inp.focus();
+}
+
+/* --- панель продажи --- */
+function openSaleDrawer(bc) {
+  saleItems = bc ? [bc] : [];
+  document.getElementById('saleDrawer').classList.add('open');
+  renderSale();
+  document.getElementById('cashGiven').value = '';
+  updateChange();
+  const inp = document.getElementById('saleScan');
+  inp.value = '';
+  inp.focus();
+}
+function closeSaleDrawer() {
+  document.getElementById('saleDrawer').classList.remove('open');
+  saleItems = [];
+  renderSale();
+}
+function saleTotalSum() { return saleItems.length * TICKET_PRICE; }
+function renderSale() {
+  document.getElementById('saleCount').textContent = saleItems.length;
+  document.getElementById('saleTotal').textContent = saleTotalSum().toLocaleString('ru-RU') + ' ₽';
+  const el = document.getElementById('saleList');
+  el.innerHTML = saleItems.length === 0
+    ? '<div class="drawer-empty">Сканируйте штрих-коды билетов для продажи</div>'
+    : saleItems.map(function(bc) {
+        const t = tickets.find(function(x) { return x.bc === bc; });
+        const bcAttr = escapeHtml(bc).replace(/'/g, '&#39;');
+        return '<div class="sale-card"><div><div class="t-num">' + escapeHtml(bc) + '</div>'
+          + (t && t.nums ? '<div class="t-sub">Номера: ' + escapeHtml(t.nums) + '</div>' : '')
+          + '</div><button type="button" class="mini-btn mini-btn-delete" onclick="removeSale(\'' + bcAttr + '\')">✕</button></div>';
+      }).join('');
+}
+function saleAddScan() {
+  const raw = (document.getElementById('saleScan').value || '').trim().toUpperCase();
+  if (!raw) return;
+  document.getElementById('saleScan').value = '';
+  const t = tickets.find(function(x) { return String(x.bc || x.num).toUpperCase() === raw; });
+  if (!t) { showToast('Билет «' + raw + '» не найден в базе'); refocusSale(); return; }
+  if (t.sold) { showToast('Билет уже продан'); refocusSale(); return; }
+  if (saleItems.indexOf(t.bc) !== -1) { showToast('Билет уже в чеке'); refocusSale(); return; }
+  saleItems.push(t.bc);
+  renderSale();
+  updateChange();
+  refocusSale();
+}
+function refocusSale() { const inp = document.getElementById('saleScan'); inp.value = ''; inp.focus(); }
+function removeSale(bc) {
+  saleItems = saleItems.filter(function(x) { return x !== bc; });
+  renderSale();
+  updateChange();
+  document.getElementById('saleScan').focus();
+}
+function updateChange() {
+  const total = saleTotalSum();
+  const given = parseFloat(document.getElementById('cashGiven').value);
+  const el = document.getElementById('changeValue');
+  if (isNaN(given)) { el.textContent = '—'; el.style.color = ''; return; }
+  const diff = Math.round((given - total) * 100) / 100;
+  if (diff >= 0) { el.textContent = diff.toLocaleString('ru-RU') + ' ₽'; el.style.color = ''; }
+  else { el.textContent = 'мало ' + Math.abs(diff).toLocaleString('ru-RU') + ' ₽'; el.style.color = 'var(--danger)'; }
+}
+function quickCash(v) { document.getElementById('cashGiven').value = v; updateChange(); }
+function noChange() {
+  if (!saleItems.length) { showToast('Список продажи пуст'); return; }
+  document.getElementById('cashGiven').value = saleTotalSum();
+  updateChange();
+  confirmSale();
+}
+function confirmSale() {
+  if (!saleItems.length) { showToast('Список продажи пуст'); return; }
+  const total = saleTotalSum();
+  const given = parseFloat(document.getElementById('cashGiven').value);
+  if (isNaN(given) || given < total) { showToast('Данной суммы не хватает: нужно ' + total.toLocaleString('ru-RU') + ' ₽'); return; }
+  const change = Math.round((given - total) * 100) / 100;
+  const fresh = loadJSON(TICKETS_KEY, []);
+  saleItems.forEach(function(bc) {
+    const t = fresh.find(function(x) { return String(x.bc || x.num).toUpperCase() === bc; });
+    if (t) { t.sold = true; t.dateSold = todayStr(); }
+  });
+  saveJSON(TICKETS_KEY, fresh);
+  tickets = normalizeTickets(fresh);
+  const soldCount = saleItems.length;
+  saleItems = [];
+  renderSale();
+  closeSaleDrawer();
+  render();
+  showToast('Продано билетов: ' + soldCount + (change > 0 ? ' · сдача: ' + change.toLocaleString('ru-RU') + ' ₽' : ' · без сдачи'));
+}
+function ticketCard(t, title) {
+  return '<div class="lt-ticket"><div class="lt-top"><span>' + escapeHtml(title || 'Билет выигрышной лотереи') + '</span><span>ПОЧТА ДБ</span></div>'
+    + '<div class="lt-num">№ ' + escapeHtml(t.bc) + '</div>'
+    + (t.nums ? '<div class="lt-nums">Номера: ' + escapeHtml(t.nums) + '</div>' : '')
+    + '<div class="lt-bc">' + code39Svg(t.bc, { narrow: 2, height: 46 }) + '</div>'
+    + '<div class="lt-foot"><span>Добавлен: ' + escapeHtml(t.dateReg || '') + '</span><span>Билет действителен на один тираж</span></div>'
+    + '</div>';
+}
+function printTickets(list, title) {
+  if (!list.length) { showToast('Нет билетов для печати'); return; }
+  const items = list.slice();
+  const perPage = 10;
+  while (items.length % perPage !== 0) items.push(null);
+  const pages = [];
+  for (let i = 0; i < items.length; i += perPage) pages.push(items.slice(i, i + perPage));
+  const sheet = pages.map(function(pg) {
+    return '<div class="lt-page">' + pg.map(function(t) {
+      return t ? ticketCard(t, title) : '<div class="lt-ticket lt-blank"><div class="lt-top"><span>' + escapeHtml(title || 'Билет выигрышной лотереи') + '</span><span>ПОЧТА ДБ</span></div><div class="lt-num">№ ______</div><div class="lt-nums">&nbsp;</div><div class="lt-bc">&nbsp;</div><div class="lt-foot"><span>Добавлен: ______</span><span></span></div></div>';
+    }).join('') + '</div>';
+  }).join('');
+  printHtml('Билеты', '<style>'
+    + '.lt-page { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; page-break-after: always; grid-auto-rows: 1fr; }'
+    + '.lt-ticket { border: 2px solid #111; border-radius: 8px; padding: 5mm 6mm; display: flex; flex-direction: column; }'
+    + '.lt-blank { border-style: dashed; }'
+    + '.lt-top { display: flex; justify-content: space-between; font-size: 8.5pt; font-weight: bold; border-bottom: 1px dashed #555; padding-bottom: 2mm; }'
+    + '.lt-num { font-size: 16pt; font-weight: 800; margin: 3mm 0; }'
+    + '.lt-nums { font-size: 10pt; margin-bottom: 1.5mm; }'
+    + '.lt-bc { margin-bottom: 3mm; } .lt-bc svg { max-width: 100%; height: auto; }'
+    + '.lt-foot { margin-top: auto; font-size: 8pt; color: #333; display: flex; justify-content: space-between; }'
+    + '</style>' + sheet);
+}
+function printTicket(bc) {
+  const t = tickets.find(function(x) { return String(x.bc || x.num) === bc; });
+  if (!t) { showToast('Билет не найден'); return; }
+  printTickets([t]);
+}
+function printAllTickets() {
+  if (tickets.length === 0) { showToast('Билетов нет'); return; }
+  printTickets(tickets);
+}
+document.getElementById('scanInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') checkTicket();
+});
+document.getElementById('saleScan').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') saleAddScan();
+});
+document.getElementById('cashGiven').addEventListener('input', updateChange);
+document.getElementById('scanInput').focus();
+loadData();
+setInterval(function() {
+  const st = JSON.stringify(loadJSON(TICKETS_KEY, [])) + '|' + JSON.stringify(loadJSON(DRAWS_KEY, []));
+  if (st !== JSON.stringify(tickets) + '|' + JSON.stringify(draws)) loadData();
+}, 2500);
+
+</script>
+</body>
+</html>
