@@ -168,7 +168,7 @@ input:focus, textarea:focus {
      }
 </style>
 </head>
-<body>
+<body data-feature="accounting-tmc">
   <header>
   <a href="index.html" class="back-btn">← Главное меню</a>
   <div class="page-title">Учёт ТМЦ</div>
@@ -251,18 +251,12 @@ input:focus, textarea:focus {
 
     // Загрузка корзины
     function getCart() {
-      const stored = localStorage.getItem(CART_STORAGE_KEY);
-      if (!stored) return [];
-      try {
-        return JSON.parse(stored);
-      } catch (e) {
-        console.error('Ошибка чтения корзины', e);
-        return [];
-      }
+      const arr = PDB.load(CART_STORAGE_KEY, []);
+      return Array.isArray(arr) ? arr : [];
     }
 
     function saveCart(cart) {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      PDB.save(CART_STORAGE_KEY, cart);
     }
 
     let cart = getCart();
