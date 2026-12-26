@@ -152,7 +152,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=12"></script>
+<script src="pochta-db.js?v=13"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -239,6 +239,41 @@ function prevRegNum(type) {
   saveJSON(COUNTERS_KEY, c);
 }
 function findTrack(t) { return master.find(function(r) { return r.track === t; }); }
+/* Поиск отправления по всем отделениям этого браузера (данные всех отделений
+   синхронизируются облаком — чужие записи лежат в br<индекс>_rpo_master_db) */
+function findTrackGlobal(t) {
+  const curKey = 'br' + (PDB.branch() || '') + '_' + MASTER_KEY;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!/^br\d+_rpo_master_db$/.test(k)) continue;
+    let arr = null;
+    try { arr = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+    if (!Array.isArray(arr)) continue;
+    const rec = arr.find(function(x) { return x && x.track === t; });
+    if (rec) {
+      const mb = /^br(\d+)_/.exec(k);
+      return { rec: rec, storeKey: k, arr: arr, fromBranch: mb ? mb[1] : '', isCurrent: k === curKey };
+    }
+  }
+  return null;
+}
+/* Поиск сопроводительной формы: сначала общий реестр (pdb_rpo_forms),
+   затем старые локальные ключи всех отделений */
+function findFormById(fid, wantUnified) {
+  const g = loadJSON('pdb_rpo_forms', []);
+  const f = g.find(function(x) { return String(x.id) === fid && (!wantUnified || x.unified); });
+  if (f) return f;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!/^br\d+_rpo_send_forms$/.test(k)) continue;
+    let arr = null;
+    try { arr = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+    if (!Array.isArray(arr)) continue;
+    const f2 = arr.find(function(x) { return String(x.id) === fid && (!wantUnified || x.unified); });
+    if (f2) return f2;
+  }
+  return null;
+}
 function findFormItem(track) {
   for (const f of pending.forms) {
     const it = f.items.find(function(i) { return i.track === track && !i.accepted; });
@@ -252,7 +287,7 @@ function addScan(raw) {
   if (!val) return;
   if (val.indexOf('PDBOUT-') === 0) {
     const fid = val.slice(7);
-    const f = loadJSON('rpo_send_forms', []).find(function(x) { return String(x.id) === fid; });
+    const f = findFormById(fid, false);
     if (!f) { showToast('Форма ' + val + ' не найдена в базе'); return; }
     if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
     const m = findTrack(f.track);
@@ -269,12 +304,13 @@ function addScan(raw) {
   }
   if (val.indexOf('PDBALL-') === 0) {
     const fid = val.slice(7);
-    const f = loadJSON('rpo_send_forms', []).find(function(x) { return String(x.id) === fid && x.unified; });
+    const f = findFormById(fid, true);
     if (!f) { showToast('Единая форма ' + val + ' не найдена в базе'); return; }
     if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
     const items = f.items.map(function(it) {
-      const m = findTrack(it.track) || {};
-      const item = { track: it.track, type: it.type || m.type || 'Письмо', accepted: false, regNum: null };
+      let m = findTrack(it.track);
+      if (!m) { const g = findTrackGlobal(it.track); if (g) m = g.rec; }
+      const item = { track: it.track, type: it.type || (m && m.type) || 'Письмо', accepted: false, regNum: null, recipient: (m && m.recipient) || '', sender: (m && m.sender) || '' };
       const a = pending.accepted.find(function(x) { return x.track === it.track; });
       if (m.status === 'at-office') {
         item.accepted = true; item.regNum = a ? a.regNum : m.regNum; item.ord = 0;
@@ -284,26 +320,39 @@ function addScan(raw) {
       return item;
     });
     if (items.length && items.every(function(i) { return i.accepted; })) { showToast('Все отправления из формы уже в отделении'); return; }
-    pending.forms.push({ formId: f.id, unified: true, type: 'Единая форма', items: items });
+    pending.forms.push({ formId: f.id, unified: true, type: 'Единая форма', from: f.from || '', items: items });
     saveJSON(PENDING_KEY, pending);
     render(); refocus();
     return;
   }
   if (pending.accepted.some(function(p) { return p.track === val; })) { showToast('Отправление уже в списке'); return; }
-  const m = findTrack(val);
-  if (!m) { showToast('Трек ' + val + ' не найден в базе — оформите его в разделе «Создать РПО»'); return; }
-  if (m.status === 'new') { showToast('Отправление ещё не отправлено (оформлено в этом отделении)'); return; }
-  if (m.status === 'at-office') { showToast('Отправление уже находится в отделении'); return; }
+  let m = findTrack(val);
+  let fromBranch = '';
+  if (!m) {
+    /* нет в этом отделении — ищем по всем отделениям (отправление из другой почты) */
+    const g = findTrackGlobal(val);
+    if (!g) { showToast('Трек ' + val + ' не найден в базе — оформите его в разделе «Создать РПО»'); return; }
+    fromBranch = g.fromBranch;
+    m = g.rec;
+  }
+  if (m.status === 'new') { showToast('Отправление ещё не отправлено (оформлено в исходящем отделении)'); return; }
+  if (m.status === 'at-office') { showToast(fromBranch ? 'Отправление уже принято в другом отделении' : 'Отправление уже находится в отделении'); return; }
+  if (m.status === 'delivered') { showToast('Отправление уже доставлено получателю'); return; }
+  if (m.status === 'returned') { showToast('Отправление возвращено отправителю'); return; }
   if (m.status === 'archived') { showToast('Отправление в архиве'); return; }
+  if (m.status !== 'in-transit') { showToast('Отправление не в пути — принять нельзя'); return; }
   const it = findFormItem(val);
   if (it) {
     it.accepted = true;
     it.regNum = nextRegNum(it.type);
     it.ord = Date.now();
+    it.fromBranch = fromBranch;
+    it.recipient = m.recipient;
+    it.sender = m.sender;
   } else {
     pending.accepted.push({
       track: val, type: m.type, recipient: m.recipient, sender: m.sender,
-      regNum: nextRegNum(m.type)
+      regNum: nextRegNum(m.type), fromBranch: fromBranch
     });
   }
   saveJSON(PENDING_KEY, pending);
@@ -364,6 +413,7 @@ function render() {
       + '<div class="dc-row">' + iconHtml(f.type) + '<div>'
       + '<div class="dc-track">' + (f.unified ? 'PDBALL-' : 'PDBOUT-') + escapeHtml(f.formId) + '</div>'
       + '<div class="dc-name">' + (f.unified ? 'Единая сопроводительная форма' : 'Сопроводительная форма') + '</div>'
+      + (f.from ? '<div class="dc-sub">Отправлено из: ' + escapeHtml(f.from) + '</div>' : '')
       + '<div class="dc-sub">Отправлений внутри: ' + f.items.length + (done ? ' · все приняты' : '') + '</div>'
       + '</div></div>';
     const sorted = f.items.slice().sort(function(a, b) {
@@ -373,7 +423,7 @@ function render() {
       return 0;
     });
     sorted.forEach(function(i) {
-      const m = findTrack(i.track) || {};
+      const m = findTrack(i.track) || { recipient: i.recipient || '', sender: i.sender || '' };
       html += '<div class="fi-row ' + (i.accepted ? 'acc' : '') + '">'
         + '<div class="dc-icon ' + typeIcon(i.type) + (i.accepted ? '' : ' grey') + '">' + iconSvg(typeIcon(i.type), 15) + '</div>'
         + '<div><div class="ftrack">' + escapeHtml(i.track) + '</div>'
@@ -414,6 +464,21 @@ function finishRegistration() {
     + (unfinished ? ' (осталось ' + unfinished + ' форм с непросканированными отправлениями)' : '') + '?';
   if (!confirm(msg)) return;
   allAccepted.forEach(function(p) {
+    if (p.fromBranch && p.fromBranch !== (PDB.branch() || '')) {
+      /* Перенос из другого отделения: удаляем запись из исходного (уходит в облако),
+         создаём её в этом отделении — из исходящего отделения отправление исчезает */
+      const g = findTrackGlobal(p.track);
+      if (g && !g.isCurrent) {
+        const rest = g.arr.filter(function(x) { return x.track !== p.track; });
+        PDB.saveForeign(g.storeKey, rest);
+        const rec = Object.assign({}, g.rec);
+        rec.status = 'at-office';
+        rec.regNum = p.regNum;
+        rec.dateAccepted = todayStr();
+        master.push(rec);
+      }
+      return;
+    }
     const m = findTrack(p.track);
     if (m) {
       m.status = 'at-office';
