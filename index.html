@@ -267,7 +267,7 @@ header, main { position: relative; z-index: 1; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=9"></script>
+<script src="pochta-db.js"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -407,10 +407,15 @@ function allFeaturesOn() {
   PDB.FEATURES.forEach(function (g) { g.items.forEach(function (it) { f[it.id] = true; }); });
   return f;
 }
+var seedWaits = 0;
 function ensureSeed() {
-  if (!loadJSON('pdb_branches', []).length) {
-    saveJSON('pdb_branches', [{ index: '000001', name: 'Главное отделение', features: allFeaturesOn() }]);
+  if (loadJSON('pdb_branches', []).length) return;
+  /* ждём первый ответ облака, чтобы не затереть реестр заготовкой */
+  if (PDB.cloudConfigured() && !PDB.firstPullReady()) {
+    seedWaits++;
+    if (seedWaits < 12) return;
   }
+  saveJSON('pdb_branches', [{ index: '000001', name: 'Главное отделение', features: allFeaturesOn() }]);
 }
 function applyBranchUI(info) {
   document.getElementById('branchChip').textContent = 'Отделение ' + (info.name ? info.name + ' \u00b7 ' : '') + info.index;
@@ -441,7 +446,7 @@ function tryLogin() {
   var found = null;
   PDB.branches().forEach(function (b) { if (String(b.index) === val) found = b; });
   if (!found) {
-    if (!PDB.branches().length && loginRetries < 8) {
+    if (!PDB.branches().length && loginRetries < 25) {
       loginRetries++;
       errEl.textContent = 'Загрузка списка отделений\u2026';
       setTimeout(tryLogin, 700);
@@ -479,6 +484,7 @@ ensureSeed();
   }
 })();
 setInterval(function () {
+  ensureSeed();
   var info = PDB.branchInfo();
   if (!info) return;
   applyBranchUI(info);
