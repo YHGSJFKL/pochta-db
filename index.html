@@ -174,7 +174,7 @@ header, main { position: relative; z-index: 1; }
 <header>
   <a href="index.html" class="back-btn" title="Обновить">&#8635;</a>
   <div class="page-title">Почта ДБ</div>
-  <div class="header-actions"><button class="btn btn-secondary btn-sm" id="adminBtn" title="Режим администратора">&#9881;&#65039; Настройки</button><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip" id="branchChip">Отделение</span></div>
+  <div class="header-actions"><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip" id="branchChip">Отделение</span></div>
 </header>
 <main class="index-main">
   <div class="hero">
@@ -264,17 +264,6 @@ header, main { position: relative; z-index: 1; }
     <button class="btn btn-primary btn-full" id="loginGo" style="margin-top:12px">Войти</button>
     <button class="btn btn-secondary btn-full" id="loginAdmin" style="margin-top:8px">&#9881;&#65039; Настройки администратора</button>
     <div class="login-err" id="loginErr"></div>
-  </div>
-</div>
-<div class="modal-overlay" id="adminModal">
-  <div class="modal" style="width:380px">
-    <div class="card-title" style="border:none;padding-bottom:0;margin-bottom:6px">Режим администратора</div>
-    <label for="adminPass">Пароль администратора</label>
-    <input type="password" id="adminPass" placeholder="Пароль" autocomplete="off">
-    <div class="modal-actions">
-      <button class="btn btn-secondary" id="adminCancel">Отмена</button>
-      <button class="btn btn-primary" id="adminGo">Войти</button>
-    </div>
   </div>
 </div>
 
@@ -445,7 +434,7 @@ function tryLogin() {
   var errEl = document.getElementById('loginErr');
   if (!val) { errEl.textContent = 'Введите индекс отделения'; return; }
   if (val === ADMIN_PASSWORD) {
-    sessionStorage.setItem('pdb_admin_ok', '1');
+    sessionStorage.setItem('pdb_admin_just', '1');
     location.href = 'admin.html';
     return;
   }
@@ -473,22 +462,6 @@ document.getElementById('loginPass').addEventListener('keydown', function (e) { 
 document.getElementById('loginAdmin').addEventListener('click', function () {
   location.href = 'admin.html';
 });
-
-document.getElementById('adminBtn').addEventListener('click', function () {
-  if (sessionStorage.getItem('pdb_admin_ok') === '1') { location.href = 'admin.html'; return; }
-  document.getElementById('adminModal').classList.add('open');
-  setTimeout(function () { document.getElementById('adminPass').focus(); }, 50);
-});
-document.getElementById('adminCancel').addEventListener('click', function () {
-  document.getElementById('adminModal').classList.remove('open');
-});
-function adminLogin() {
-  if (document.getElementById('adminPass').value !== ADMIN_PASSWORD) { showToast('Неверный пароль администратора'); return; }
-  sessionStorage.setItem('pdb_admin_ok', '1');
-  location.href = 'admin.html';
-}
-document.getElementById('adminGo').addEventListener('click', adminLogin);
-document.getElementById('adminPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') adminLogin(); });
 
 ensureSeed();
 (function initIndex() {
