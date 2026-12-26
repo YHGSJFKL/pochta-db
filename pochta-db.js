@@ -174,11 +174,73 @@ var PDB = (function () {
       return chain;
     });
   }
+  /* СЛИЯНИЕ значений вместо затирания: две копии одного ключа с разных ПК
+     объединяются по идентификатору записи (track/id/name/...), а не «последний переписал всех».
+     localWins=true — спорные записи решает локальная копия (при отправке/приёме с несинхронизированными правками) */
+  function mergeValues(l, r, localWins) {
+    function isPrim(x) { return x === null || typeof x !== 'object'; }
+    if (Array.isArray(l) && Array.isArray(r)) {
+      if (!l.length) return r;
+      if (!r.length) return l;
+      var allPrim = l.every(isPrim) && r.every(isPrim);
+      if (allPrim) {
+        var seen = {}, out = [];
+        l.concat(r).forEach(function (x) {
+          var kk = JSON.stringify(x);
+          if (!seen[kk]) { seen[kk] = 1; out.push(x); }
+        });
+        return out;
+      }
+      var idf = null, ids = ['track', 'id', 'name', 'code', 'index', 'formId', 'key'];
+      for (var i = 0; i < ids.length; i++) {
+        var f = ids[i];
+        var okL = l.every(function (x) { return x && typeof x === 'object' && typeof x[f] === 'string' && x[f]; });
+        var okR = r.every(function (x) { return x && typeof x === 'object' && typeof x[f] === 'string' && x[f]; });
+        if (okL && okR) { idf = f; break; }
+      }
+      if (!idf) return localWins ? l : r;
+      var map = {};
+      r.forEach(function (x) { map[x[idf]] = x; });
+      var res = l.map(function (x) { return (x[idf] in map) ? (localWins ? x : map[x[idf]]) : x; });
+      r.forEach(function (x) {
+        var found = false;
+        for (var j = 0; j < res.length; j++) if (res[j][idf] === x[idf]) { found = true; break; }
+        if (!found) res.push(x);
+      });
+      return res;
+    }
+    if (l && r && typeof l === 'object' && typeof r === 'object' && !Array.isArray(l) && !Array.isArray(r)) {
+      var out3 = {}, kn;
+      for (kn in r) out3[kn] = r[kn];
+      for (kn in l) {
+        if (kn in out3) {
+          if (typeof l[kn] === 'number' && typeof r[kn] === 'number') out3[kn] = Math.max(l[kn], r[kn]);
+          else if (l[kn] && r[kn] && typeof l[kn] === 'object' && typeof r[kn] === 'object') out3[kn] = mergeValues(l[kn], r[kn], localWins);
+          else if (localWins) out3[kn] = l[kn];
+        } else out3[kn] = l[kn];
+      }
+      return out3;
+    }
+    return localWins ? l : r;
+  }
   function applyRemote(rows) {
     var dirty = lsLoad('pdb_dirty', {});
     rows.forEach(function (row) {
-      if (!row || !row.key || dirty[row.key]) return;
-      try { localStorage.setItem(row.key, JSON.stringify(row.value === undefined ? null : row.value)); } catch (e) {}
+      if (!row || !row.key) return;
+      var remoteVal = row.value === undefined ? null : row.value;
+      if (dirty[row.key]) {
+        /* есть несинхронизированные локальные правки: НЕ затираем их, а сливаем —
+           чужие новые записи появляются, локальные сохраняются и уйдут при следующей отправке */
+        var localVal = lsLoad(row.key, undefined);
+        if (localVal === undefined) {
+          try { localStorage.setItem(row.key, JSON.stringify(remoteVal)); } catch (e0) {}
+          return;
+        }
+        if (remoteVal === null || remoteVal === undefined) return;
+        try { localStorage.setItem(row.key, JSON.stringify(mergeValues(localVal, remoteVal, true))); } catch (e1) {}
+        return;
+      }
+      try { localStorage.setItem(row.key, JSON.stringify(remoteVal)); } catch (e2) {}
     });
   }
   var lastSync = 0;
@@ -201,19 +263,32 @@ var PDB = (function () {
     var d = lsLoad('pdb_dirty', {});
     var keys = Object.keys(d);
     if (!keys.length) return;
-    var items = [];
-    keys.forEach(function (k) {
-      var raw = localStorage.getItem(k);
-      if (raw === null) { delete d[k]; return; }
-      try { items.push({ key: k, value: JSON.parse(raw), updated_at: new Date().toISOString() }); } catch (e) { delete d[k]; }
+    /* перед отправкой сливаем с облаком: локальные правки сохраняются,
+       но записи, добавленные другими ПК того же отделения, НЕ затираются */
+    remoteGet(null).then(function (rows) {
+      var cloud = {};
+      (Array.isArray(rows) ? rows : []).forEach(function (r) { if (r && r.key) cloud[r.key] = r.value; });
+      var items = [];
+      keys.forEach(function (k) {
+        var raw = localStorage.getItem(k);
+        if (raw === null) { delete d[k]; return; }
+        var val;
+        try { val = JSON.parse(raw); } catch (e) { delete d[k]; return; }
+        if (cloud[k] !== undefined && cloud[k] !== null) {
+          try { val = mergeValues(val, cloud[k], true); localStorage.setItem(k, JSON.stringify(val)); } catch (e2) {}
+        }
+        items.push({ key: k, value: val, updated_at: new Date().toISOString() });
+      });
+      lsSave('pdb_dirty', d);
+      if (!items.length) return;
+      remoteUpsert(items).then(function () {
+        var d2 = lsLoad('pdb_dirty', {});
+        items.forEach(function (it) { delete d2[it.key]; });
+        lsSave('pdb_dirty', d2);
+      }).catch(function () {});
+    }).catch(function () {
+      /* облако недоступно — не отправляем «вслепую», чтобы не затереть чужие данные; повторим позже */
     });
-    lsSave('pdb_dirty', d);
-    if (!items.length) return;
-    remoteUpsert(items).then(function () {
-      var d2 = lsLoad('pdb_dirty', {});
-      items.forEach(function (it) { delete d2[it.key]; });
-      lsSave('pdb_dirty', d2);
-    }).catch(function () {});
   }
   /* Первый запуск: если облако пустое — выгрузить всё локальное */
   function initialUpload() {
@@ -279,6 +354,12 @@ var PDB = (function () {
     pullLoop();
     initialUpload();
     setInterval(pullLoop, cfg.pullEvery);
+    /* незавершённые отправки: досылаем при старте и повторяем каждые 30с,
+       пока не уйдут — иначе зависший флаг навсегда блокирует приём чужих данных */
+    if (Object.keys(lsLoad('pdb_dirty', {})).length) schedulePush();
+    setInterval(function () {
+      if (Object.keys(lsLoad('pdb_dirty', {})).length) pushLoop();
+    }, 30000);
   }
 
   /* --- контроль доступа и шапка --- */
