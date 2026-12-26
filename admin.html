@@ -251,7 +251,6 @@ function deleteBranch(idx) {
 
 function unlockAdmin() {
   if (document.getElementById('gatePass').value !== ADMIN_PASSWORD) { showToast('Неверный пароль администратора'); return; }
-  sessionStorage.setItem('pdb_admin_ok', '1');
   document.getElementById('gateCard').classList.add('hidden');
   document.getElementById('adminArea').classList.remove('hidden');
   renderBranches();
