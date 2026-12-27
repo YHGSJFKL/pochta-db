@@ -129,11 +129,12 @@ tbody tr:hover { background: #f9fafb; }
       <label>Телефон</label>
       <input id="subPhone" placeholder="+7 …">
       <label>Издание</label>
-      <select id="subPub"></select>
+      <select id="subPub" onchange="updatePrice()"></select>
       <label>Количество выпусков</label>
-      <input id="subCount" type="number" min="1" value="1">
-      <label>Стоимость (₽)</label>
-      <input id="subPrice" type="number" min="0" placeholder="0">
+      <input id="subCount" type="number" min="1" value="1" oninput="updatePrice()">
+      <label>Стоимость (₽) — устанавливается администрацией</label>
+      <input id="subPrice" type="number" min="0" placeholder="цена из каталога" readonly>
+      <div id="priceHint" style="font-size:.85rem;color:var(--muted);margin-top:4px;"></div>
       <button class="btn btn-primary btn-full" style="margin-top:20px;" onclick="addSubscription()">Оформить подписку</button>
     </div>
     <div class="action-card">
@@ -156,7 +157,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=15"></script>
+<script src="pochta-db.js?v=18"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -240,18 +241,56 @@ function drawerCardHtml(item, opts) {
 } 
 
 const SUBS_KEY = 'db_subscribers';
-const PUBS_KEY = 'db_publications';
+const PUBS_KEY = 'pdb_publications';
+/* Издания общие для всех отделений: старые локальные переносятся в глобальный ключ */
+function migratePubs() {
+  let gpubs = loadJSON('pdb_publications', null);
+  if (!Array.isArray(gpubs)) gpubs = [];
+  const byName = {};
+  gpubs.forEach(function (p) { if (p && p.name) byName[p.name] = 1; });
+  let changed = false;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!/^(br[\w-]+_)?db_publications$/.test(k)) continue;
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { arr = []; }
+      (Array.isArray(arr) ? arr : []).forEach(function (p) {
+        if (p && p.name && !byName[p.name]) { byName[p.name] = 1; gpubs.push(p); changed = true; }
+      });
+    }
+  } catch (eM) {}
+  if (changed) saveJSON('pdb_publications', gpubs);
+  return gpubs;
+}
+migratePubs();
 let subs = loadJSON(SUBS_KEY, []);
 let curSubId = null;
+function updatePrice() {
+  const pub = document.getElementById('subPub').value;
+  const pubs = loadJSON(PUBS_KEY, []);
+  const p = pubs.find(function (x) { return x.name === pub; });
+  const cnt = parseInt(document.getElementById('subCount').value, 10) || 1;
+  const inp = document.getElementById('subPrice');
+  const hint = document.getElementById('priceHint');
+  if (p && typeof p.price === 'number' && p.price > 0) {
+    inp.value = Math.round(p.price * cnt * 100) / 100;
+    hint.textContent = 'Цена одного выпуска: ' + p.price + ' ₽ · итого за ' + cnt + ' вып.: ' + (Math.round(p.price * cnt * 100) / 100) + ' ₽';
+  } else {
+    inp.value = '';
+    hint.textContent = pub ? 'Цена выпуска не задана администрацией — подписка оформляется как бесплатная' : 'Выберите издание';
+  }
+}
 function fillPubSelect() {
   const sel = document.getElementById('subPub');
   const pubs = loadJSON(PUBS_KEY, []);
   sel.innerHTML = '<option value="">Выберите издание</option>';
   pubs.forEach(function(p) {
     const o = document.createElement('option');
-    o.value = p.name; o.textContent = p.name;
+    o.value = p.name; o.textContent = p.name + (typeof p.price === 'number' && p.price > 0 ? ' — ' + p.price + ' ₽' : '');
     sel.appendChild(o);
   });
+  updatePrice();
 }
 function addSubscription() {
   const fio = document.getElementById('subFio').value.trim();
@@ -275,6 +314,7 @@ function addSubscription() {
   ['subFio','subAddr','subPhone','subPrice'].forEach(function(id) { document.getElementById(id).value = ''; });
   document.getElementById('subCount').value = 1;
   renderList();
+  updatePrice();
   showToast('Подписка оформлена');
 }
 function searchKey() { return (document.getElementById('searchInput').value || '').toLowerCase().trim(); }
