@@ -127,22 +127,28 @@ tbody tr:hover { background: #f9fafb; }
   <div class="cat-grid">
     <div class="action-card">
       <div class="card-title">Издания</div>
-      <input id="pubName" placeholder="Название издания, например «Вестник района»">
-      <button class="btn btn-primary btn-full" style="margin-top:12px;" onclick="addPublication()">Добавить издание</button>
+      <div id="pubFormWrap">
+        <input id="pubName" placeholder="Название издания, например «Вестник района»">
+        <label style="margin-top:10px;">Стоимость одного выпуска (₽)</label>
+        <input id="pubPrice" type="number" min="0" step="0.01" placeholder="например 15.50">
+        <button class="btn btn-primary btn-full" style="margin-top:12px;" onclick="addPublication()">Добавить издание</button>
+      </div>
       <div id="pubsList" class="pubs-list"></div>
     </div>
     <div class="action-card">
       <div class="card-title">Выпуски: <span id="curPubName" class="muted">выберите издание</span></div>
-      <input id="issueName" placeholder="Название выпуска, например №12">
-      <label style="margin-top:12px;">PDF выпуска (опционально)</label>
-      <input id="issuePdf" type="file" accept="application/pdf">
-      <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="addIssue()">Добавить выпуск</button>
+      <div id="issueFormWrap">
+        <input id="issueName" placeholder="Название выпуска, например №12">
+        <label style="margin-top:12px;">PDF выпуска (опционально)</label>
+        <input id="issuePdf" type="file" accept="application/pdf">
+        <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="addIssue()">Добавить выпуск</button>
+      </div>
       <div id="issuesList" class="issues-list"></div>
     </div>
   </div>
 </main>
 
-<script src="pochta-db.js?v=15"></script>
+<script src="pochta-db.js?v=18"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -225,8 +231,31 @@ function drawerCardHtml(item, opts) {
     + sub + '</div></div></div>';
 } 
 
-const PUBS_KEY = 'db_publications';
-let publications = loadJSON(PUBS_KEY, []);
+const PUBS_KEY = 'pdb_publications';
+const isAdmin = PDB.isAdminBranch();
+/* Издания — общие для всех отделений: раньше хранились отдельно у каждого,
+   теперь в глобальном ключе; старые локальные издания переносятся автоматически */
+function migratePubs() {
+  let gpubs = loadJSON('pdb_publications', null);
+  if (!Array.isArray(gpubs)) gpubs = [];
+  const byName = {};
+  gpubs.forEach(function (p) { if (p && p.name) byName[p.name] = 1; });
+  let changed = false;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!/^(br[\w-]+_)?db_publications$/.test(k)) continue;
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { arr = []; }
+      (Array.isArray(arr) ? arr : []).forEach(function (p) {
+        if (p && p.name && !byName[p.name]) { byName[p.name] = 1; gpubs.push(p); changed = true; }
+      });
+    }
+  } catch (eM) {}
+  if (changed) saveJSON('pdb_publications', gpubs);
+  return gpubs;
+}
+let publications = migratePubs();
 if (publications.length === 0) {
   publications = [
     { name: 'Вестник района', issues: [{ name: '№1' }, { name: '№2' }, { name: '№3' }] },
@@ -235,13 +264,31 @@ if (publications.length === 0) {
   ];
   saveJSON(PUBS_KEY, publications);
 }
+if (!isAdmin) {
+  document.getElementById('pubFormWrap').style.display = 'none';
+  document.getElementById('issueFormWrap').style.display = 'none';
+}
 let curPub = -1;
+function savePubPrice(idx) {
+  const inp = document.getElementById('price-' + idx);
+  if (!inp) return;
+  let v = parseFloat(inp.value);
+  if (isNaN(v) || v < 0) v = 0;
+  publications[idx].price = v;
+  saveJSON(PUBS_KEY, publications);
+  showToast('Цена сохранена');
+  render();
+}
 function addPublication() {
   const name = document.getElementById('pubName').value.trim();
   if (!name) { showToast('Введите название издания'); return; }
-  publications.push({ name: name, issues: [] });
+  const price = parseFloat(document.getElementById('pubPrice').value);
+  const rec = { name: name, issues: [] };
+  if (!isNaN(price) && price >= 0) rec.price = price;
+  publications.push(rec);
   saveJSON(PUBS_KEY, publications);
   document.getElementById('pubName').value = '';
+  document.getElementById('pubPrice').value = '';
   curPub = publications.length - 1;
   render(); showToast('Издание добавлено');
 }
@@ -298,9 +345,14 @@ function render() {
   document.getElementById('pubsList').innerHTML = publications.length === 0
     ? '<div class="drawer-empty" style="border:none;">Изданий пока нет</div>'
     : publications.map(function(p, idx) {
+        const priceCtl = isAdmin
+          ? '<span style="display:flex;gap:6px;align-items:center;flex-shrink:0;"><input id="price-' + idx + '" type="number" min="0" step="0.01" value="' + (typeof p.price === 'number' ? p.price : '') + '" placeholder="цена" style="width:86px;padding:6px;font-family:inherit;"><button class="mini-btn mini-btn-add" onclick="savePubPrice(' + idx + ')">OK</button></span>'
+          : '<span class="cnt" style="white-space:nowrap;">' + (typeof p.price === 'number' && p.price > 0 ? p.price + ' ₽' : 'цена не задана') + '</span>';
         return '<div class="pub-card ' + (idx === curPub ? 'active' : '') + '" onclick="selectPub(' + idx + ')">'
           + '<div><b>' + escapeHtml(p.name) + '</b><div class="cnt">Выпусков: ' + p.issues.length + '</div></div>'
-          + '<button class="mini-btn mini-btn-delete" onclick="event.stopPropagation(); deletePublication(' + idx + ')">Удалить</button></div>';
+          + priceCtl
+          + (isAdmin ? '<button class="mini-btn mini-btn-delete" onclick="event.stopPropagation(); deletePublication(' + idx + ')">Удалить</button>' : '')
+          + '</div>';
       }).join('');
   if (curPub < 0 || curPub >= publications.length) {
     document.getElementById('curPubName').textContent = 'выберите издание';
@@ -316,7 +368,7 @@ function render() {
           + '<div class="sub">' + (iss.pdf ? '<span class="pdf-chip">PDF</span> ' + escapeHtml(iss.pdfName || '') : 'без PDF') + '</div></div>'
           + '<div style="display:flex;gap:6px;">'
           + (iss.pdf ? '<button class="mini-btn mini-btn-print" onclick="downloadIssue(' + iIdx + ')">Скачать</button>' : '')
-          + '<button class="mini-btn mini-btn-delete" onclick="deleteIssue(' + iIdx + ')">Удалить</button>'
+          + (isAdmin ? '<button class="mini-btn mini-btn-delete" onclick="deleteIssue(' + iIdx + ')">Удалить</button>' : '')
           + '</div></div>';
       }).join('');
 }
