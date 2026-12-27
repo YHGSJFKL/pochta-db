@@ -150,7 +150,7 @@ tbody tr:hover { background: #f9fafb; }
   <div class="journal-count" id="journalCount"></div>
 </main>
 
-<script src="pochta-db.js?v=14"></script>
+<script src="pochta-db.js?v=15"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -235,12 +235,13 @@ function drawerCardHtml(item, opts) {
 
 const MASTER_KEY = 'rpo_master_db';
 let db = [];
+function visible() { return db.filter(function (r) { return !r.deleted; }); }
 function loadData() { db = loadJSON(MASTER_KEY, []); render(); }
 function render() {
   const q = (document.getElementById('searchInput').value || '').toLowerCase().trim();
   const tbody = document.getElementById('jTableBody');
   tbody.innerHTML = '';
-  const list = db.filter(function(r) {
+  const list = visible().filter(function(r) {
     if (!q) return true;
     return [r.track, r.recipient, r.address, r.sender, r.senderAddr, r.regNum]
       .some(function(v) { return (v || '').toString().toLowerCase().includes(q); });
@@ -250,7 +251,8 @@ function render() {
     document.getElementById('journalCount').textContent = 'Отправлений: 0';
     return;
   }
-  document.getElementById('journalCount').textContent = 'Найдено отправлений: ' + list.length + ' из ' + db.length;
+  document.getElementById('journalCount').textContent = 'Найдено отправлений: ' + list.length + ' из ' + visible().length;
+  const canDelete = !!PDB.isAdminBranch();
   list.forEach(function(r) {
     const st = statusInfo(r.status);
     const tr = document.createElement('tr');
@@ -296,7 +298,7 @@ function render() {
       + '</select></div>'
       + '</div><div class="detail-actions">'
       + '<button class="btn btn-primary" onclick="printRpo(\'' + r.track + '\')">Печать формы</button>'
-      + '<button class="btn btn-danger" onclick="deleteRpo(\'' + r.track + '\')">Удалить</button>'
+      + (canDelete ? '<button class="btn btn-danger" onclick="deleteRpo(\'' + r.track + '\')">Удалить</button>' : '')
       + '</div></td>';
     tbody.appendChild(det);
   });
@@ -315,8 +317,10 @@ function changeStatus(track, status) {
   showToast('Статус изменён: ' + statusInfo(status)[0]);
 }
 function deleteRpo(track) {
+  if (!PDB.isAdminBranch()) { showToast('Удаление отправлений доступно только отделению администрации'); return; }
   if (!confirm('Удалить отправление ' + track + ' из журнала?')) return;
-  db = db.filter(function(x) { return x.track !== track; });
+  const r = db.find(function(x) { return x.track === track; });
+  if (r) r.deleted = true; /* tombstone — после синхронизации запись исчезнет у всех устройств */
   saveJSON(MASTER_KEY, db);
   render();
   showToast('Отправление удалено');
