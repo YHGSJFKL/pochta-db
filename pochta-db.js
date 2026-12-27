@@ -254,6 +254,9 @@ var PDB = (function () {
     rows.forEach(function (row) {
       if (!row || !row.key) return;
       var remoteVal = row.value === undefined ? null : row.value;
+      if (row.key === WSESSION_KEY) {
+        remoteVal = pruneSessions(remoteVal);
+      }
       /* есть несинхронизированные локальные правки: НЕ затираем их, а сливаем —
          чужие новые записи появляются, локальные сохраняются и уйдут при следующей отправке */
       if (dirty[row.key]) {
@@ -323,7 +326,6 @@ var PDB = (function () {
         if (rows.length) applyRemote(rows);
         if (!lastSync) syncMissing(rows); /* при первом полном pull выгружаем данные, которых в облаке нет */
       }
-      ensureFeatureMigration();
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
     }).catch(function () {});
@@ -354,8 +356,16 @@ var PDB = (function () {
              непустые облачные данные — считаем облако главным, снимаем флаг */
           var empL = (Array.isArray(val) && !val.length) || (val && typeof val === 'object' && !Array.isArray(val) && !Object.keys(val).length);
           var rem = cloud[k];
+          /* реестр активных сессий (окон): протухшие сессии (> 2 мин без отклика) вычищаются
+             ЛЮБЫМ живым устройством, а пустой локальный словарь может затереть облако —
+             иначе протухшие окна навсегда занимали бы номера */
+          if (k === WSESSION_KEY) {
+            val = pruneSessions(val);
+            rem = pruneSessions(rem);
+            try { localStorage.setItem(k, JSON.stringify(val)); } catch (ePr) {}
+          }
           var empR = (Array.isArray(rem) && !rem.length) || (rem && typeof rem === 'object' && !Array.isArray(rem) && !Object.keys(rem).length);
-          if (empL && !empR) { delete d[k]; return; }
+          if (empL && !empR && k !== WSESSION_KEY) { delete d[k]; return; }
           try { val = mergeValues(val, rem, true); localStorage.setItem(k, JSON.stringify(val)); } catch (e2) {}
         }
         items.push({ key: k, value: val, updated_at: new Date().toISOString() });
@@ -432,25 +442,9 @@ var PDB = (function () {
     } catch (eSeed) {}
   })();
 
-  /* --- новые разделы: разовая миграция доступов существующих отделений.
-     Вызывается и при загрузке, и после каждого pull — реестр может догрузиться из облака --- */
-  function ensureFeatureMigration() {
-    try {
-      var feats = [];
-      FEATURES.forEach(function (g) { g.items.forEach(function (it) { feats.push(it.id); }); });
-      var arr = branches();
-      var changed = false;
-      arr.forEach(function (br) {
-        if (!br || typeof br !== 'object') return;
-        if (!br.features || typeof br.features !== 'object') br.features = {};
-        feats.forEach(function (fid) {
-          if (!(fid in br.features)) { br.features[fid] = true; changed = true; }
-        });
-      });
-      if (changed) saveBranches(arr);
-    } catch (eMig) {}
-  }
-  ensureFeatureMigration();
+  /* Доступы отделений редактируются только в админке: автодобавление всех разделов
+     убрано — оно при каждом pull возвращало снятые галочки, из-за чего настройки
+     доступов не сохранялись */
   if (ready) {
     pullLoop();
     initialUpload();
@@ -463,23 +457,75 @@ var PDB = (function () {
     }, 30000);
   }
 
-  /* --- нумерация «окон»: счётчик живёт ОДИН ДЕНЬ (на следующий день начинается с 1).
-     При вызове страницы проверяют сессию — перезагрузка окна не увеличивает --- */
-  function nextWindow(idx) {
-    var today = new Date().toLocaleDateString('ru-RU');
-    var seq = lsLoad(WINDOW_KEY, {});
-    if (!seq || seq.date !== today || typeof seq.win !== 'object' || !seq.win) seq = { date: today, win: {} };
-    var n = (parseInt(seq.win[idx], 10) || 0) + 1;
-    seq.win[idx] = n; seq.date = today;
-    lsSave(WINDOW_KEY, seq);
+  /* --- «Окно №N»: номер выдаётся по количеству РЕАЛЬНО активных сессий (вкладок/устройств)
+     в отделении. Сессия живёт на sessionStorage (перезагрузка сохраняет номер),
+     повторяет «сердцебиение» каждые 40с; без отклика 2 минуты — окно освобождается.
+     Протухшие сессии вычищаются любым живым устройством (pruneSessions) --- */
+  function pruneSessions(val) {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+    var now = Date.now();
+    var out = {}, ch = false;
+    for (var idx in val) {
+      var mine = val[idx];
+      if (!mine || typeof mine !== 'object' || Array.isArray(mine)) continue;
+      var m2 = {};
+      for (var sid in mine) {
+        if (now - ((mine[sid] && mine[sid].ts) || 0) > 120000) { ch = true; continue; }
+        m2[sid] = mine[sid];
+      }
+      if (Object.keys(m2).length) out[idx] = m2; else ch = true;
+    }
+    return out;
+  }
+  function saveSessions(all) {
+    lsSave(WSESSION_KEY, all);
     if (ready) {
       var d = lsLoad('pdb_dirty', {});
-      d[WINDOW_KEY] = 1;
+      d[WSESSION_KEY] = 1;
       lsSave('pdb_dirty', d);
       schedulePush();
     }
+  }
+  function takeWindow(idx) {
+    var now = Date.now();
+    var all = lsLoad(WSESSION_KEY, {});
+    if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
+    var mine = all[idx] || {};
+    for (var sid in mine) {
+      if (now - ((mine[sid] && mine[sid].ts) || 0) > 120000) delete mine[sid];
+    }
+    if (mine[sessionMark]) {
+      mine[sessionMark].ts = now;
+      all[idx] = mine;
+      saveSessions(all);
+      return mine[sessionMark].n;
+    }
+    var used = {};
+    for (var sid2 in mine) { used[parseInt(mine[sid2].n, 10)] = 1; }
+    var n = 1;
+    while (used[n]) n++;
+    mine[sessionMark] = { n: n, ts: now };
+    all[idx] = mine;
+    saveSessions(all);
     return n;
   }
+  function touchWindow(idx) {
+    if (!idx) return;
+    var all = lsLoad(WSESSION_KEY, {});
+    if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
+    var mine = all[idx] || {};
+    if (mine[sessionMark]) {
+      mine[sessionMark].ts = Date.now();
+      all[idx] = mine;
+      saveSessions(all);
+    } else {
+      takeWindow(idx);
+    }
+  }
+  setInterval(function () {
+    var b = branch();
+    if (b) touchWindow(b);
+  }, 40000);
 
   /* --- единые уникальные генераторы штрих-кодов и трек-номеров --- */
   function genCode() {
@@ -551,6 +597,15 @@ var PDB = (function () {
 
   var USED_KEY = 'pdb_used_codes';
   var WINDOW_KEY = 'pdb_window_seq';
+  var WSESSION_KEY = 'pdb_window_sessions';
+  var sessionMark = null;
+  try {
+    sessionMark = sessionStorage.getItem('pdb_window_sid');
+    if (!sessionMark) {
+      sessionMark = 'S' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      sessionStorage.setItem('pdb_window_sid', sessionMark);
+    }
+  } catch (eSid) { sessionMark = 'S-fallback-' + (Math.random() * 1e9 | 0); }
   var ADMIN_AUTH_KEY = 'pdb_admin_auth';
   var DEFAULT_ADMIN_HASH = '91b4d142823f7d20c5f08df69122de43f35f057a988d9619f6d3138485c9a203';
 
@@ -776,30 +831,10 @@ var PDB = (function () {
       sBtn.addEventListener('click', doSend);
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSend(); });
 
-      var banner = document.createElement('div');
-      banner.className = 'msg-banner';
-      document.body.appendChild(banner);
-      var seenKey = 'pdb_msg_seen_' + b;
-      var seen;
-      try {
-        var raw = localStorage.getItem(seenKey);
-        seen = raw === null ? Date.now() : (parseInt(raw, 10) || 0);
-        localStorage.setItem(seenKey, String(seen));
-      } catch (e2) { seen = Date.now(); }
-      var hideTimer = null;
+      /* баннер новых сообщений убран: новые письма видны по счётчику на кнопке справа снизу */
       function poll() {
         updateBadge();
         if (panel.classList.contains('open')) render();
-        var news = newSince(b, seen);
-        if (news.length) {
-          seen = news[news.length - 1].ts;
-          try { localStorage.setItem(seenKey, String(seen)); } catch (e3) {}
-          var m = news[news.length - 1];
-          banner.innerHTML = '<div class="mb-title">' + (m.to === 'ALL' ? 'Всем отделениям' : (m.from === 'admin' ? 'Сообщение администрации' : 'Сообщение от отделения ' + m.from)) + '</div>' + esc(m.text);
-          banner.classList.add('show');
-          clearTimeout(hideTimer);
-          hideTimer = setTimeout(function () { banner.classList.remove('show'); }, 5200);
-        }
       }
       poll();
       setInterval(poll, 2500);
@@ -854,7 +889,8 @@ var PDB = (function () {
     setAdminPassword: setAdminPassword,
     DEFAULT_ADMIN_HASH: DEFAULT_ADMIN_HASH,
     genCode: genCode,
-    nextWindow: nextWindow,
+    takeWindow: takeWindow,
+    touchWindow: touchWindow,
     deleteMsg: deleteMsg,
     msgs: function () { return lsLoad(MSG_KEY, []).filter(function (m) { return m && !m.deleted; }); },
     sendMsg: sendMsg,
