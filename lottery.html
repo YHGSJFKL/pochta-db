@@ -133,11 +133,13 @@ tbody tr:hover { background: #f9fafb; }
     </div>
     <div class="action-card">
       <div class="card-title">Регистрация тиража</div>
+      <div id="drawWrap">
       <p class="muted" style="font-size:.92rem;">Номер тиража присваивается автоматически (001, 002, &hellip;) и никогда не повторяется. Числа тиража генерируются случайно.</p>
       <label>Количество чисел в тираже</label>
       <div class="add-row">
         <input id="drawCount" type="number" min="1" max="90" value="6">
         <button class="btn btn-primary btn-sm" onclick="makeDraw()">Провести тираж</button>
+      </div>
       </div>
       <button class="btn btn-primary btn-full" style="margin-top:16px;" onclick="openSaleDrawer()">Продажа билетов</button>
       <div class="stat-row" style="margin-top:18px;">
@@ -147,10 +149,11 @@ tbody tr:hover { background: #f9fafb; }
         <span class="stat-pill">В продаже: <b id="stFree">0</b></span>
       </div>
       <button class="btn btn-secondary btn-full btn-sm" style="margin-top:6px;" onclick="printAllTickets()">Печать всех билетов</button>
+      </div>
     </div>
   </div>
   <div class="lot-grid" style="margin-bottom:16px;">
-    <div class="action-card">
+    <div class="action-card" id="addTicketCard">
       <div class="card-title">Добавить билет</div>
       <label>Штрих-код или номер билета</label>
       <input id="addBarcode" class="mono" placeholder="Отсканируйте или введите">
@@ -204,7 +207,7 @@ tbody tr:hover { background: #f9fafb; }
 </div>
 
 
-<script src="pochta-db.js?v=14"></script>
+<script src="pochta-db.js?v=15"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -275,9 +278,10 @@ function printHtml(title, html) {
   setTimeout(function(){ try { w.print(); } catch(e){} }, 150);
 } 
 
-const TICKETS_KEY = 'db_lottery_tickets_v2';
-const DRAWS_KEY = 'db_lottery_draws_v1';
-const DRAW_COUNTER_KEY = 'db_lottery_draw_counter';
+const TICKETS_KEY = 'pdb_lottery_tickets';
+const DRAWS_KEY = 'pdb_lottery_draws';
+const LEGACY_T = 'db_lottery_tickets_v2';
+const LEGACY_D = 'db_lottery_draws_v1';
 const TICKET_PRICE = 100;
 let tickets = [], draws = [], saleItems = [];
 
@@ -287,16 +291,38 @@ function normalizeTickets(list) {
     return { bc: t.bc || t.num || '', nums: t.nums || '', sold: !!t.sold, dateReg: t.dateReg || '', dateSold: t.dateSold || '' };
   });
 }
+/* перенос старых локальных билетов и тиражей в общую базу — один раз */
+function migrateLottery() {
+  try {
+    var legacyT = PDB.load(LEGACY_T, []);
+    var legacyD = PDB.load(LEGACY_D, []);
+    if (!(legacyT && legacyT.length) && !(legacyD && legacyD.length)) return;
+    if (localStorage.getItem('pdb_lottery_migrated15')) return;
+    var gt = normalizeTickets(loadJSON(TICKETS_KEY, []));
+    var mapT = {};
+    gt.forEach(function (t) { mapT[t.bc.toUpperCase()] = t; });
+    legacyT.forEach(function (t) {
+      var n = normalizeTickets([t])[0];
+      if (!n.bc) return;
+      if (!mapT[n.bc.toUpperCase()]) { gt.push(n); mapT[n.bc.toUpperCase()] = n; }
+    });
+    var gd = loadJSON(DRAWS_KEY, []);
+    var mapD = {};
+    gd.forEach(function (d) { mapD[d.n] = d; });
+    legacyD.forEach(function (d) {
+      if (!d || !d.n || mapD[d.n]) return;
+      var nd = { id: d.n, n: d.n, nums: d.nums || [], date: d.date || '' };
+      gd.push(nd); mapD[d.n] = nd;
+    });
+    PDB.save(TICKETS_KEY, gt);
+    PDB.save(DRAWS_KEY, gd);
+    try { localStorage.setItem('pdb_lottery_migrated15', '1'); } catch (e2) {}
+  } catch (e) {}
+}
 function loadData() {
-  const rawT = loadJSON(TICKETS_KEY, []);
-  let migrated = false;
-  const normT = rawT.map(function(t) {
-    if (!t.bc) { migrated = true; return { bc: t.num || '', nums: t.nums || '', sold: !!t.sold, dateReg: t.dateReg || '', dateSold: t.dateSold || '' }; }
-    return t;
-  });
-  tickets = normT;
-  if (migrated) saveJSON(TICKETS_KEY, normT);
-  draws = loadJSON(DRAWS_KEY, []);
+  migrateLottery();
+  tickets = normalizeTickets(loadJSON(TICKETS_KEY, [])).filter(function (t) { return !t.deleted; });
+  draws = loadJSON(DRAWS_KEY, []).filter(function (d) { return !d.deleted; });
   render();
 }
 function ticketNums(t) {
@@ -339,6 +365,7 @@ function render() {
       }).join('');
 }
 function makeDraw() {
+  if (!PDB.isAdminBranch()) { showToast('Тиражи проводит только отделение администрации'); return; }
   const n = parseInt(document.getElementById('drawCount').value, 10) || 0;
   if (n < 1 || n > 90) { showToast('Количество чисел: от 1 до 90'); return; }
   const nums = [];
@@ -346,21 +373,22 @@ function makeDraw() {
     const v = 1 + Math.floor(Math.random() * 90);
     if (nums.indexOf(v) === -1) nums.push(v);
   }
-  const counter = (parseInt(loadJSON(DRAW_COUNTER_KEY, 0), 10) || 0) + 1;
-  const d = { n: padNum(counter), nums: nums, date: todayStr() };
+  const counter = draws.reduce(function (mx, d) { return Math.max(mx, parseInt(d.n, 10) || 0); }, 0) + 1;
+  const d = { id: padNum(counter), n: padNum(counter), nums: nums, date: todayStr() };
   const fresh = loadJSON(DRAWS_KEY, []);
   fresh.unshift(d);
-  saveJSON(DRAW_COUNTER_KEY, counter);
   saveJSON(DRAWS_KEY, fresh);
-  draws = fresh;
+  draws = fresh.filter(function (x) { return !x.deleted; });
   render();
   showToast('Тираж № ' + d.n + ' проведён: ' + nums.join(', '));
 }
 function deleteDraw(n) {
+  if (!PDB.isAdminBranch()) { showToast('Удаление тиражей доступно только отделению администрации'); return; }
   if (!confirm('Удалить тираж № ' + n + '? Проверка билетов больше не будет учитывать его.')) return;
-  const fresh = loadJSON(DRAWS_KEY, []).filter(function(d) { return d.n !== n; });
+  const fresh = loadJSON(DRAWS_KEY, []);
+  fresh.forEach(function (d) { if (d.n === n) d.deleted = true; });
   saveJSON(DRAWS_KEY, fresh);
-  draws = fresh;
+  draws = fresh.filter(function (x) { return !x.deleted; });
   render();
 }
 function checkTicket() {
@@ -411,6 +439,7 @@ function winsHtml(t) {
     + '<div class="win-sum">Итого выигрыш: ' + total.toLocaleString('ru-RU') + ' ₽</div>';
 }
 function addTicket() {
+  if (!PDB.isAdminBranch()) { showToast('Добавление билетов доступно только отделению администрации'); return; }
   const bc = (document.getElementById('addBarcode').value || '').trim().toUpperCase();
   const nums = (document.getElementById('addNums').value || '').trim();
   if (!bc) { showToast('Введите или отсканируйте штрих-код билета'); return; }
@@ -567,6 +596,15 @@ document.getElementById('saleScan').addEventListener('keydown', function(e) {
 document.getElementById('cashGiven').addEventListener('input', updateChange);
 document.getElementById('scanInput').focus();
 loadData();
+(function applyPerm() {
+  if (PDB.isAdminBranch()) return;
+  var addCard = document.getElementById('addTicketCard');
+  if (addCard) addCard.style.display = 'none';
+  var btn = document.querySelector('.header-actions .btn');
+  if (btn) btn.style.display = 'none';
+  var wrap = document.getElementById('drawWrap');
+  if (wrap) wrap.innerHTML = '<p class="muted" style="font-size:.95rem;">Тиражи проводит только отделение администрации. Здесь можно продавать билеты и проверять выигрыши.</p>';
+})();
 setInterval(function() {
   const st = JSON.stringify(loadJSON(TICKETS_KEY, [])) + '|' + JSON.stringify(loadJSON(DRAWS_KEY, []));
   if (st !== JSON.stringify(tickets) + '|' + JSON.stringify(draws)) loadData();
