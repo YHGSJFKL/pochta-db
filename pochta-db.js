@@ -36,7 +36,9 @@ var PDB = (function () {
       { id: 'form', title: 'Создать РПО' },
       { id: 'journal', title: 'Журнал РПО' },
       { id: 'rpo-receive', title: 'Приём входящей почты' },
-      { id: 'rpo-send', title: 'Исходящая почта' },
+      { id: 'rpo-send', title: 'Исходящая почта' }
+    ]},
+    { panel: 'ГИБДД', items: [
       { id: 'gibdd', title: 'ГИБДД' }
     ]},
     { panel: 'Продажа ТМЦ', items: [
@@ -101,6 +103,7 @@ var PDB = (function () {
     return null;
   }
   function hasFeature(f) {
+    if (isAdminBranch()) return true; /* администрация видит всё даже в чужом отделении */
     var info = branchInfo();
     return !!(info && info.features && info.features[f]);
   }
@@ -522,6 +525,7 @@ var PDB = (function () {
 
   /* --- контроль доступа и шапка --- */
   function isAdminBranch() {
+    try { if (sessionStorage.getItem('pdb_admin_view') === '1') return true; } catch (eSav) {}
     var b = branch();
     if (b === '192000') return true;
     var info = branchInfo();
