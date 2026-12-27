@@ -177,7 +177,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 </main>
 
 <div class="toast" id="toast"></div>
-<script src="pochta-db.js?v=15"></script>
+<script src="pochta-db.js?v=17"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -200,7 +200,10 @@ function tickClock() {
 setInterval(tickClock, 1000);
 tickClock();
 
-function branchesList() { return loadJSON('pdb_branches', []); }
+function branchesList() {
+  var arr = loadJSON('pdb_branches', []);
+  return (Array.isArray(arr) ? arr : []).filter(function (b) { return b && !b.deleted; });
+}
 
 function featureCount(features) {
   var n = 0;
@@ -244,16 +247,27 @@ document.getElementById('nbCreate').addEventListener('click', function () {
   if (!idx) { showToast('Введите индекс отделения'); return; }
   if (/\s/.test(idx)) { showToast('Индекс — без пробелов'); return; }
   if (idx === '000000') { showToast('Этот индекс зарезервирован для администратора'); return; }
-  var arr = branchesList();
-  for (var i = 0; i < arr.length; i++) {
-    if (String(arr[i].index) === idx) { showToast('Отделение с таким индексом уже есть'); return; }
+  var arrAll = loadJSON('pdb_branches', []);
+  var tomb = null;
+  for (var i = 0; i < arrAll.length; i++) {
+    if (String(arrAll[i].index) === idx) {
+      if (!arrAll[i].deleted) { showToast('Отделение с таким индексом уже есть'); return; }
+      tomb = arrAll[i];
+    }
   }
   function create(withHash) {
     var nb = { index: idx, name: name, features: {} };
     if (isAdmin) nb.isAdmin = true;
     if (withHash) nb.pwdHash = withHash;
-    arr.push(nb);
-    saveBranchesList(arr);
+    /* если раньше это отделение удаляли — воскрешаем tombstone-запись, а не создаём дубль:
+       иначе слияние в облаке сделает её удалённой заново */
+    if (tomb) {
+      for (var j = 0; j < arrAll.length; j++) if (arrAll[j] === tomb) arrAll[j] = nb;
+      saveBranchesList(arrAll);
+    } else {
+      arrAll.push(nb);
+      saveBranchesList(arrAll);
+    }
     document.getElementById('nbIndex').value = '';
     document.getElementById('nbName').value = '';
     document.getElementById('nbPwd').value = '';
@@ -328,12 +342,19 @@ document.getElementById('edCancel').addEventListener('click', function () {
   editingIndex = null;
 });
 function deleteBranch(idx) {
-  var arr = branchesList();
-  if (arr.length <= 1) { showToast('Нельзя удалить последнее отделение'); return; }
+  var arrAll = loadJSON('pdb_branches', []);
+  var active = arrAll.filter(function (b) { return b && !b.deleted; });
+  if (active.length <= 1) { showToast('Нельзя удалить последнее отделение'); return; }
   if (!confirm('Удалить отделение ' + idx + '? Данные этого отделения (РПО, продажи и т.д.) будут удалены безвозвратно.')) return;
   if (!confirm('Подтвердите ещё раз: окончательно удалить отделение ' + idx + '?')) return;
-  arr = arr.filter(function (b) { return String(b.index) !== idx; });
-  saveBranchesList(arr);
+  /* tombstone вместо удаления из списка: запись помечается deleted=true и остаётся в реестре —
+     слияние с облаком больше не воскрешает удалённое отделение */
+  var found = false;
+  for (var i = 0; i < arrAll.length; i++) {
+    if (String(arrAll[i].index) === idx && !arrAll[i].deleted) { arrAll[i].deleted = true; found = true; }
+  }
+  if (!found) { showToast('Отделение ' + idx + ' уже удалено'); return; }
+  saveBranchesList(arrAll);
   /* удаляем и сами данные отделения, чтобы они не висели в облаке */
   var toDrop = [];
   for (var i = 0; i < localStorage.length; i++) {
