@@ -14,7 +14,7 @@ var PDB_CONFIG = {
   url: 'https://oszemsxrupjjbnmdfpgb.supabase.co',
   key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zemVtc3hydXBqamJubWRmcGdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODg1MDksImV4cCI6MjExMzg2NDUwOX0.LK3dsCElJQjy6SyxXcPso-VKKLZoo2aivJpe-6gsa2s',
   table: 'app_data',
-  pullEvery: 1500,
+  pullEvery: 3000,
   pushDebounce: 400
 };
 (function () {
@@ -85,7 +85,10 @@ var PDB = (function () {
     var b = branch();
     return b ? 'br' + b + '_' + k : k;
   }
-  function branches() { return lsLoad('pdb_branches', []); }
+  function branches() {
+    var arr = lsLoad('pdb_branches', []);
+    return (Array.isArray(arr) ? arr : []).filter(function (b) { return b && !b.deleted; });
+  }
   function saveBranches(list) {
     lsSave('pdb_branches', list);
     try { localStorage.setItem('pdb_branches_bak', JSON.stringify(list)); } catch (e) {}
@@ -206,7 +209,24 @@ var PDB = (function () {
       if (!idf) return localWins ? l : r;
       var map = {};
       r.forEach(function (x) { map[x[idf]] = x; });
-      var res = l.map(function (x) { return (x[idf] in map) ? (localWins ? x : map[x[idf]]) : x; });
+      /* объединение двух копий одной записи: у tombstone (deleted:true) приоритет над живой копией
+         без явного deleted — иначе удаления отделений/сообщений/товаров воскресают из облака.
+         Явное deleted:false (воскрешение) побеждает tombstone */
+      function joinRec(a, b) {
+        var win = localWins ? a : b;
+        var other = localWins ? b : a;
+        var out = {}, kn;
+        for (kn in win) out[kn] = win[kn];
+        for (kn in other) if (!(kn in out)) out[kn] = other[kn];
+        var aDel = a.deleted === true, bDel = b.deleted === true;
+        var aRev = a.deleted === false, bRev = b.deleted === false;
+        if (aDel || bDel) {
+          if ((aDel && bRev) || (bDel && aRev)) delete out.deleted;
+          else out.deleted = true;
+        } else if (aRev || bRev) { delete out.deleted; }
+        return out;
+      }
+      var res = l.map(function (x) { return (x[idf] in map) ? joinRec(x, map[x[idf]]) : x; });
       r.forEach(function (x) {
         var found = false;
         for (var j = 0; j < res.length; j++) if (res[j][idf] === x[idf]) { found = true; break; }
@@ -257,8 +277,16 @@ var PDB = (function () {
       var lv = lsLoad(row.key, null);
       var merged = null;
       try { merged = mergeValues(lv, remoteVal, false); } catch (e3) { merged = remoteVal; }
-      try { localStorage.setItem(row.key, JSON.stringify(merged)); } catch (e4) {}
-      var sameAsRemote = JSON.stringify(merged) === JSON.stringify(remoteVal);
+      var mv = null;
+      try { mv = JSON.stringify(merged); } catch (e4) {}
+      /* пишем только при реальном изменении: без этого каждый pull трогал все ключи —
+         и страница перерисовывалась без причины (ощущение постоянных лагов) */
+      if (mv !== null) {
+        var lvStr = null;
+        try { lvStr = JSON.stringify(lv); } catch (e5) {}
+        if (lvStr !== mv) { try { localStorage.setItem(row.key, mv); } catch (e4) {} }
+      }
+      var sameAsRemote = mv === JSON.stringify(remoteVal);
       if (!sameAsRemote) {
         dirty[row.key] = 1;
         changed = true;
@@ -435,11 +463,14 @@ var PDB = (function () {
     }, 30000);
   }
 
-  /* --- нумерация «окон» (кто вошёл в отделение) --- */
+  /* --- нумерация «окон»: счётчик живёт ОДИН ДЕНЬ (на следующий день начинается с 1).
+     При вызове страницы проверяют сессию — перезагрузка окна не увеличивает --- */
   function nextWindow(idx) {
+    var today = new Date().toLocaleDateString('ru-RU');
     var seq = lsLoad(WINDOW_KEY, {});
-    var n = (parseInt(seq[idx], 10) || 0) + 1;
-    seq[idx] = n;
+    if (!seq || seq.date !== today || typeof seq.win !== 'object' || !seq.win) seq = { date: today, win: {} };
+    var n = (parseInt(seq.win[idx], 10) || 0) + 1;
+    seq.win[idx] = n; seq.date = today;
     lsSave(WINDOW_KEY, seq);
     if (ready) {
       var d = lsLoad('pdb_dirty', {});
