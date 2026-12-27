@@ -146,7 +146,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=14"></script>
+<script src="pochta-db.js?v=15"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -318,26 +318,11 @@ setInterval(function() {
 let lastDb = JSON.stringify(loadJSON('rpo_master_db', []));
 
 
-const USED_KEY = 'db_barcode_used_v1';
 function genRandom() {
   const n = parseInt(document.getElementById('genCount').value, 10) || 0;
   if (n < 1) { showToast('Введите количество кодов'); return; }
-  const used = new Set(loadJSON(USED_KEY, []));
-  items.forEach(function(i) { used.add(i.text); });
-  loadJSON('rpo_master_db', []).forEach(function(r) { used.add(r.track); });
-  loadJSON('rpo_send_forms', []).forEach(function(f) { used.add('PDBOUT-' + f.id); });
   const created = [];
-  let guard = 0;
-  while (created.length < n && guard < 100000) {
-    guard++;
-    let code = '';
-    for (let i = 0; i < 13; i++) code += Math.floor(Math.random() * 10);
-    if (code.charAt(0) === '0') code = String(1 + Math.floor(Math.random() * 9)) + code.slice(1);
-    if (used.has(code)) continue;
-    used.add(code);
-    created.push(code);
-  }
-  saveJSON(USED_KEY, Array.from(used).slice(-10000));
+  for (let i = 0; i < n; i++) created.push(PDB.genCode());
   created.forEach(function(code) { addItem(code, code); });
   showToast('Сгенерировано кодов: ' + created.length);
 }
