@@ -178,7 +178,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=14"></script>
+<script src="pochta-db.js?v=15"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -278,14 +278,15 @@ function updatePrice() {
   document.getElementById('dimsBlock').style.display = (t === 'Посылка') ? 'block' : 'none';
 }
 function genTrack() {
-  let s = '';
-  for (let i = 0; i < 13; i++) s += Math.floor(Math.random() * 10);
-  document.getElementById('rpoTrack').value = s;
+  document.getElementById('rpoTrack').value = PDB.genCode();
 }
 function saveRpo() {
   const track = document.getElementById('rpoTrack').value.trim();
   const type = document.getElementById('rpoType').value;
   if (!/^\d{13}$/.test(track)) { alert('Введите корректный 13-значный трек-номер.'); return; }
+  if (loadJSON(MASTER_KEY, []).some(function (r) { return r.track === track; })) {
+    alert('Отправление с таким трек-номером уже есть в журнале этого отделения.'); return;
+  }
   const isParcel = (type === 'Посылка');
   const rpo = {
     track: track,
