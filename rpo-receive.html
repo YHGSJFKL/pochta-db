@@ -152,7 +152,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=14"></script>
+<script src="pochta-db.js?v=15"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -412,7 +412,7 @@ function render() {
       + '<button class="dc-remove" onclick="removeForm(\'' + f.formId + '\')">&times;</button></div>'
       + '<div class="dc-row">' + iconHtml(f.type) + '<div>'
       + '<div class="dc-track">' + (f.unified ? 'PDBALL-' : 'PDBOUT-') + escapeHtml(f.formId) + '</div>'
-      + '<div class="dc-name">' + (f.unified ? 'Единая сопроводительная форма' : 'Сопроводительная форма') + '</div>'
+      + '<div class="dc-name">' + (f.unified ? (f.gibdd ? 'Сопроводительная форма ГИБДД' : 'Единая сопроводительная форма') : 'Сопроводительная форма') + '</div>'
       + (f.from ? '<div class="dc-sub">Отправлено из: ' + escapeHtml(f.from) + '</div>' : '')
       + '<div class="dc-sub">Отправлений внутри: ' + f.items.length + (done ? ' · все приняты' : '') + '</div>'
       + '</div></div>';
