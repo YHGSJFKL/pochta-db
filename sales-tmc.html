@@ -231,7 +231,7 @@ main {  flex: 1; display: flex; gap: 20px; padding: 20px;  }
     </div>
   </main>
 
-  <script src="pochta-db.js?v=14"></script>
+  <script src="pochta-db.js?v=15"></script>
 <script>
     const STORAGE_KEY = 'db_tmc_products_v1';
     const CART_STORAGE_KEY = 'db_tmc_cart_v1';
@@ -265,6 +265,7 @@ main {  flex: 1; display: flex; gap: 20px; padding: 20px;  }
       const container = document.getElementById('products-list');
       container.innerHTML = '';
       products.forEach((p, idx) => {
+        if (p.deleted) return; // Скрываем товары, удалённые в учёте ТМЦ
         if (p.qty <= 0) return; // Скрываем товары с нулевым количеством
         const card = document.createElement('div');
         card.className = 'product-card';
@@ -284,7 +285,7 @@ main {  flex: 1; display: flex; gap: 20px; padding: 20px;  }
 
     // Добавление в корзину по штрих-коду
     function addToCart(barcode) {
-      const product = products.find(p => p.barcode === barcode);
+      const product = products.find(p => p.barcode === barcode && !p.deleted);
       if (!product || product.qty <= 0) {
         alert('Товар не найден или закончился');
         return;
