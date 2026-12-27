@@ -285,7 +285,7 @@ header, main { position: relative; z-index: 1; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=16"></script>
+<script src="pochta-db.js?v=17"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -490,14 +490,16 @@ function tryLogin() {
 }
 function doEnter(found) {
   PDB.enterBranch(found.index);
-  sessionStorage.removeItem('pdb_window');
+  var wins = {};
+  try { wins = JSON.parse(sessionStorage.getItem('pdb_window') || '{}') || {}; } catch (eW) { wins = {}; }
   document.getElementById('loginOverlay').classList.remove('open');
   document.getElementById('loginPass').value = '';
   document.getElementById('loginPwd').value = '';
   document.getElementById('loginPwd').style.display = 'none';
   document.getElementById('loginErr').textContent = '';
-  var w = PDB.nextWindow(found.index);
-  try { sessionStorage.setItem('pdb_window', String(w)); } catch (e2) {}
+  /* окно за сегодня закрепляется за вкладкой: перезаход в то же отделение не увеличивает счётчик */
+  var w = wins[found.index];
+  if (!w) { w = PDB.nextWindow(found.index); wins[found.index] = w; try { sessionStorage.setItem('pdb_window', JSON.stringify(wins)); } catch (e2) {} }
   var wc = document.getElementById('winChip');
   if (wc) { wc.style.display = ''; wc.textContent = 'Окно \u2116' + w; }
   applyBranchUI(found);
@@ -564,8 +566,10 @@ document.getElementById('backAdminBtn').addEventListener('click', function () {
   var info = PDB.branchInfo();
   if (info) {
     refreshAdminUI();
-    var w0 = parseInt(sessionStorage.getItem('pdb_window'), 10);
-    if (!w0) { w0 = PDB.nextWindow(info.index); try { sessionStorage.setItem('pdb_window', String(w0)); } catch (e2) {} }
+    var wins0 = {};
+    try { wins0 = JSON.parse(sessionStorage.getItem('pdb_window') || '{}') || {}; } catch (eW0) { wins0 = {}; }
+    var w0 = wins0[info.index];
+    if (!w0) { w0 = PDB.nextWindow(info.index); wins0[info.index] = w0; try { sessionStorage.setItem('pdb_window', JSON.stringify(wins0)); } catch (e2) {} }
     var wc0 = document.getElementById('winChip');
     if (wc0) { wc0.style.display = ''; wc0.textContent = 'Окно \u2116' + w0; }
     applyBranchUI(info);
