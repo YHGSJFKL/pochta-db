@@ -165,6 +165,7 @@ header, main { position: relative; z-index: 1; }
 .login-sub { color: var(--muted); font-size: .95rem; margin: 6px 0 18px; }
 .login-err { color: var(--danger); font-size: .9rem; min-height: 20px; margin-top: 10px; font-weight: 600; }
 .login-mark { width: 64px; height: 64px; margin: 0 auto; border-radius: 16px; background: linear-gradient(120deg, #005bff, #4f9cff); color: #fff; font-size: 30px; display: flex; align-items: center; justify-content: center; }
+.remote-sel { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: .95rem; background: #fafafa; color: var(--text); }
 
 </style>
 </head>
@@ -174,7 +175,7 @@ header, main { position: relative; z-index: 1; }
 <header>
   <a href="index.html" class="back-btn" title="Обновить">&#8635;</a>
   <div class="page-title">Почта ДБ</div>
-  <div class="header-actions"><button class="btn btn-secondary btn-sm" id="switchBtn" title="Выйти и выбрать другое отделение">&#8646; Сменить отделение</button><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip" id="winChip" style="display:none;">Окно</span><span class="header-chip" id="branchChip">Отделение</span></div>
+  <div class="header-actions"><button class="btn btn-secondary btn-sm" id="switchBtn" title="Выйти и выбрать другое отделение">&#8646; Сменить отделение</button><span class="clock-chip" id="clockChip">&mdash;</span><span class="header-chip" id="winChip" style="display:none;">Окно</span><span class="header-chip" id="branchChip">Отделение</span><span class="header-chip" id="adminChip" style="display:none;background:#fef3c7;color:#92400e;">Режим администрации</span><button class="btn btn-secondary btn-sm" id="backAdminBtn" style="display:none;">&larr; Вернуться</button></div>
 </header>
 <main class="index-main">
   <div class="hero">
@@ -211,7 +212,13 @@ header, main { position: relative; z-index: 1; }
         <a class="zone-link" data-page="journal" href="journal.html">Журнал РПО<span class="arrow">&rarr;</span></a>
         <a class="zone-link" data-page="rpo-receive" href="rpo-receive.html">Приём входящей почты<span class="arrow">&rarr;</span></a>
         <a class="zone-link" data-page="rpo-send" href="rpo-send.html">Исходящая почта<span class="arrow">&rarr;</span></a>
-        <a class="zone-link" data-page="gibdd" href="gibdd.html">ГИБДД<span class="arrow">&rarr;</span></a>
+      </div>
+    </div>
+    <div class="zone-card">
+      <div class="zone-title">&#128680; ГИБДД</div>
+      <div class="zone-links">
+        <a class="zone-link" data-page="gibdd" href="gibdd.html#tab-create">Создать РПО<span class="arrow">&rarr;</span></a>
+        <a class="zone-link" data-page="gibdd" href="gibdd.html#tab-send">Отправка РПО<span class="arrow">&rarr;</span></a>
       </div>
     </div>
     <div class="zone-card">
@@ -254,6 +261,14 @@ header, main { position: relative; z-index: 1; }
         <a class="zone-link" data-page="reports-barcodes" href="reports-barcodes.html">Штрих-коды<span class="arrow">&rarr;</span></a>
       </div>
     </div>
+    <div class="zone-card" id="cardRemoteAccess" style="display:none;">
+      <div class="zone-title">&#128274; Дистанционный доступ</div>
+      <div class="zone-links">
+        <select id="remoteSelect" class="remote-sel" style="margin-bottom:8px;"></select>
+        <button class="btn btn-primary btn-full" id="remoteGo">Открыть отделение</button>
+        <div class="muted" style="font-size:.82rem; margin-top:6px;">Администрация открывает отделение целиком: все разделы и данные доступны для контроля и помощи.</div>
+      </div>
+    </div>
   </div>
 </main>
 
@@ -270,7 +285,7 @@ header, main { position: relative; z-index: 1; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=15"></script>
+<script src="pochta-db.js?v=16"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -500,9 +515,55 @@ document.getElementById('switchBtn').addEventListener('click', function () {
 });
 
 ensureSeed();
+function adminViewMode() {
+  try { return sessionStorage.getItem('pdb_admin_view') === '1'; } catch (e) { return false; }
+}
+function refreshAdminUI() {
+  var isView = adminViewMode();
+  var chip = document.getElementById('adminChip');
+  var back = document.getElementById('backAdminBtn');
+  var card = document.getElementById('cardRemoteAccess');
+  var sel = document.getElementById('remoteSelect');
+  if (isView) {
+    var info = PDB.branchInfo();
+    if (chip) { chip.style.display = ''; chip.textContent = 'Режим администрации · отделение ' + (info ? info.index : ''); }
+    if (back) back.style.display = '';
+    if (card) card.style.display = 'none';
+  } else if (PDB.isAdminBranch()) {
+    if (card) card.style.display = '';
+    if (sel) {
+      var cur = PDB.branch();
+      var curVal = sel.value;
+      var opts = '<option value="">— выберите отделение —</option>';
+      PDB.branches().forEach(function (b) {
+        if (String(b.index) === cur) return;
+        opts += '<option value="' + String(b.index) + '">' + String(b.index) + (b.name ? ' · ' + b.name : '') + '</option>';
+      });
+      sel.innerHTML = opts;
+      for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === curVal) sel.value = curVal;
+    }
+  }
+}
+document.getElementById('remoteGo').addEventListener('click', function () {
+  var sel = document.getElementById('remoteSelect');
+  var idx = sel && sel.value;
+  if (!idx) return;
+  sessionStorage.setItem('pdb_admin_view', '1');
+  sessionStorage.setItem('pdb_admin_prev', PDB.branch());
+  PDB.enterBranch(idx);
+  location.reload();
+});
+document.getElementById('backAdminBtn').addEventListener('click', function () {
+  var prev = sessionStorage.getItem('pdb_admin_prev') || '192000';
+  sessionStorage.removeItem('pdb_admin_view');
+  sessionStorage.removeItem('pdb_admin_prev');
+  PDB.enterBranch(prev);
+  location.reload();
+});
 (function initIndex() {
   var info = PDB.branchInfo();
   if (info) {
+    refreshAdminUI();
     var w0 = parseInt(sessionStorage.getItem('pdb_window'), 10);
     if (!w0) { w0 = PDB.nextWindow(info.index); try { sessionStorage.setItem('pdb_window', String(w0)); } catch (e2) {} }
     var wc0 = document.getElementById('winChip');
@@ -519,6 +580,7 @@ setInterval(function () {
   var info = PDB.branchInfo();
   if (!info) return;
   applyBranchUI(info);
+  refreshAdminUI();
 }, 2500);
 </script>
 </body>
