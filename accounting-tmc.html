@@ -26,6 +26,8 @@ header {
 .back-btn:hover { background: #e5e7eb; }
 .page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
 .header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; }
 main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
 main.with-drawer { padding-right: 392px; }
 label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
@@ -181,7 +183,8 @@ input:focus, textarea:focus {
 
       <!-- Приём нового товара -->
       <div class="action-card">
-        <div class="card-title">Приём товара</div>
+        <div class="card-title">Приём товара (коробка)</div>
+        <p style="color:#6b7280; font-size:0.9rem;">Товары попадают в коробку. После отправки коробки их можно принять кнопкой «Принять товар» — только после этого они встанут в продажу.</p>
         <label>Наименование товара</label>
         <input type="text" id="new-product-name" placeholder="Например: Ручка шариковая">
         <label>Штрих-код</label>
@@ -190,7 +193,15 @@ input:focus, textarea:focus {
         <input type="number" id="new-product-qty" placeholder="Сколько штук">
         <label>Стоимость за штуку, ₽</label>
         <input type="number" id="new-product-price" placeholder="Цена одной штуки">
-        <button type="button" class="btn btn-primary" style="margin-top:20px;" onclick="addProduct()">Добавить товар</button>
+        <button type="button" class="btn btn-primary" style="margin-top:20px;" onclick="addProduct()">Добавить в коробку</button>
+        <div id="draft-area" style="margin-top:14px;"></div>
+        <button type="button" class="btn btn-success" style="margin-top:14px;" onclick="sendBox()">Отправить коробку</button>
+      </div>
+
+      <!-- Коробки -->
+      <div class="action-card">
+        <div class="card-title">Коробки</div>
+        <div id="boxes-list"></div>
       </div>
 
       <!-- Список всех товаров -->
@@ -232,10 +243,18 @@ input:focus, textarea:focus {
     </div>
   </main>
 
-  <script src="pochta-db.js?v=14"></script>
+  <script src="pochta-db.js?v=15"></script>
 <script>
+    function showToast(msg) {
+      let t = document.getElementById('toast');
+      if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+      t.textContent = msg; t.classList.add('show');
+      clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+    }
     const STORAGE_KEY = 'db_tmc_products_v1';
     const CART_STORAGE_KEY = 'db_tmc_cart_v1';
+    const BOXES_KEY = 'db_tmc_incoming_v1';
+    const DRAFT_KEY = 'db_tmc_box_draft';
 
     // Загрузка товаров
     function getProducts() {
@@ -247,7 +266,26 @@ input:focus, textarea:focus {
       PDB.save(STORAGE_KEY, products);
     }
 
+    function getBoxes() {
+      const arr = PDB.load(BOXES_KEY, []);
+      return Array.isArray(arr) ? arr : [];
+    }
+
+    function saveBoxes(boxes) {
+      PDB.save(BOXES_KEY, boxes);
+    }
+
+    function getDraft() {
+      return PDB.load(DRAFT_KEY, { items: [] });
+    }
+
+    function saveDraft(d) {
+      PDB.save(DRAFT_KEY, d);
+    }
+
     let products = getProducts();
+    let boxes = getBoxes();
+    let acceptBoxId = null;
 
     // Загрузка корзины
     function getCart() {
@@ -266,7 +304,7 @@ input:focus, textarea:focus {
       const container = document.getElementById('products-list');
       container.innerHTML = '';
       products.forEach((p, idx) => {
-        if (p.qty <= 0) return; // Скрываем товары с нулевым количеством
+        if (p.deleted || p.qty <= 0) return; // Скрываем удалённые и товары с нулевым количеством
         const card = document.createElement('div');
         card.className = 'product-card';
         card.innerHTML = `
@@ -280,9 +318,11 @@ input:focus, textarea:focus {
         `;
         container.appendChild(card);
       });
+      renderDraft();
+      renderBoxes();
     }
 
-    // Добавление товара
+    // Добавление товара — сначала в коробку (черновик)
     function addProduct() {
       const name = document.getElementById('new-product-name').value.trim();
       const barcode = document.getElementById('new-product-barcode').value.trim();
@@ -294,25 +334,148 @@ input:focus, textarea:focus {
         return;
       }
 
-      // Проверка на дубли штрих-кода
-      const exists = products.find(p => p.barcode === barcode);
-      if (exists) {
-        // Если товар уже есть — увеличиваем количество
-        exists.qty += qty;
-        saveProducts(products);
-        alert(`Количество товара "${name}" увеличено на ${qty}`);
+      const d = getDraft();
+      const ex = d.items.find(i => i.barcode === barcode);
+      if (ex) {
+        ex.qty += qty;
       } else {
-        products.push({ name, barcode, qty, price });
-        saveProducts(products);
-        alert('Товар добавлен');
+        d.items.push({ name, barcode, qty, price });
       }
+      saveDraft(d);
 
       document.getElementById('new-product-name').value = '';
       document.getElementById('new-product-barcode').value = '';
       document.getElementById('new-product-qty').value = '';
       document.getElementById('new-product-price').value = '';
 
+      renderDraft();
+    }
+
+    function removeDraftItem(i) {
+      const d = getDraft();
+      d.items.splice(i, 1);
+      saveDraft(d);
+      renderDraft();
+    }
+
+    function renderDraft() {
+      const area = document.getElementById('draft-area');
+      if (!area) return;
+      const d = getDraft();
+      if (!d.items.length) {
+        area.innerHTML = '<div style="color:#6b7280;font-size:.9rem;">Коробка пуста — добавьте товары выше.</div>';
+        return;
+      }
+      area.innerHTML = d.items.map((i, ix) =>
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed #d1d5db;">
+          <div><b>${i.name}</b><br><small style="color:#6b7280;">ШК: ${i.barcode} · ${i.qty} шт. · ${i.price} ₽</small></div>
+          <button class="mini-btn mini-btn-delete" onclick="removeDraftItem(${ix})">✕</button>
+        </div>`).join('');
+    }
+
+    // Отправка коробки: товары уходят в «отправленные», но ещё не в продажу
+    function sendBox() {
+      const d = getDraft();
+      if (!d.items.length) { alert('Коробка пуста — добавьте товары'); return; }
+      boxes = getBoxes();
+      boxes.push({
+        id: 'BOX' + Date.now(),
+        date: new Date().toLocaleString('ru-RU'),
+        items: d.items,
+        status: 'sent'
+      });
+      saveBoxes(boxes);
+      saveDraft({ items: [] });
+      renderDraft();
+      renderBoxes();
+      showToast('Коробка отправлена');
+    }
+
+    function renderBoxes() {
+      const container = document.getElementById('boxes-list');
+      if (!container) return;
+      const list = getBoxes().filter(b => !b.deleted).slice().reverse();
+      if (!list.length) {
+        container.innerHTML = '<div style="color:#6b7280;font-size:.9rem;">Коробок пока нет.</div>';
+        return;
+      }
+      container.innerHTML = list.map(b => {
+        const total = b.items.reduce((s, i) => s + i.qty * i.price, 0);
+        if (acceptBoxId === b.id) {
+          return `<div class="product-card" style="border-color:#005bff;">
+            <div class="product-name">Коробка от ${b.date}</div>
+            ${b.items.map((i, ix) => `
+              <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed #d1d5db;">
+                <input type="checkbox" id="bx-${ix}" checked>
+                <div style="flex:1;"><b>${i.name}</b><br><small style="color:#6b7280;">ШК: ${i.barcode} · ${i.price} ₽</small></div>
+                <input type="number" id="bxq-${ix}" value="${i.qty}" min="0" style="width:80px;padding:6px;">
+                <span>шт.</span>
+              </div>`).join('')}
+            <div class="product-actions" style="margin-top:10px;">
+              <button class="mini-btn mini-btn-add" onclick="confirmBox('${b.id}')">Подтвердить</button>
+              <button class="mini-btn mini-btn-edit" onclick="acceptBoxId=null;renderBoxes()">Отмена</button>
+            </div>
+          </div>`;
+        }
+        return `<div class="product-card">
+          <div class="product-name">Коробка от ${b.date}</div>
+          <div class="product-meta">${b.items.map(i => i.name + ' — ' + i.qty + ' шт.').join('<br>')}<br>На сумму: ${total} ₽</div>
+          <div class="product-actions">
+            ${b.status !== 'accepted' ? `<button class="mini-btn mini-btn-add" onclick="openAcceptBox('${b.id}')">Принять товар</button>` : '<span style="color:#059669;font-weight:700;">Принята ✓</span>'}
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function openAcceptBox(id) {
+      acceptBoxId = id;
+      renderBoxes();
+      try { document.getElementById('boxes-list').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+    }
+
+    // Подтверждение приёма: отмеченные позиции попадают в продажу
+    function confirmBox(id) {
+      const arr = getBoxes();
+      const box = arr.find(b => b.id === id);
+      if (!box || box.status === 'accepted') return;
+      const freshProducts = getProducts();
+      let added = 0;
+      box.items.forEach((i, ix) => {
+        const cb = document.getElementById('bx-' + ix);
+        const qEl = document.getElementById('bxq-' + ix);
+        if (!cb || !cb.checked) return;
+        let q = parseInt(qEl ? qEl.value : i.qty, 10) || 0;
+        if (q <= 0) return;
+        const p = freshProducts.find(x => x.barcode === i.barcode && !x.deleted);
+        if (p) {
+          p.qty += q;
+          p.price = i.price;
+        } else {
+          const gone = freshProducts.find(x => x.barcode === i.barcode && x.deleted);
+          if (gone) { gone.deleted = false; gone.qty = q; gone.price = i.price; gone.name = i.name; }
+          else freshProducts.push({ name: i.name, barcode: i.barcode, qty: q, price: i.price });
+        }
+        added++;
+      });
+      if (!added) { alert('Отметьте хотя бы одну позицию'); return; }
+      saveProducts(freshProducts);
+      box.status = 'accepted';
+      box.items = box.items.map(function (i, ix) {
+        const cb = document.getElementById('bx-' + ix);
+        if (cb && cb.checked) {
+          const qEl = document.getElementById('bxq-' + ix);
+          const q = parseInt(qEl ? qEl.value : i.qty, 10) || 0;
+          return Object.assign({}, i, { qty: q });
+        }
+        return i;
+      });
+      saveBoxes(arr);
+      products = freshProducts;
+      boxes = arr;
+      acceptBoxId = null;
       renderProductsList();
+      renderCart();
+      alert('Товар принят и добавлен в продажу');
     }
 
     // Редактирование товара
@@ -331,14 +494,16 @@ input:focus, textarea:focus {
     // Удаление товара (из списка, не из корзины)
     function deleteProduct(index) {
       if (!confirm('Удалить товар из списка?')) return;
-      products.splice(index, 1);
-      saveProducts(products);
+      const fresh = getProducts();
+      if (fresh[index]) fresh[index].deleted = true; /* tombstone — после синхронизации товар исчезнет у всех устройств */
+      saveProducts(fresh);
+      products = fresh;
       renderProductsList();
     }
 
     // Добавление в корзину по штрих-коду
     function addToCart(barcode) {
-      const product = products.find(p => p.barcode === barcode);
+      const product = products.find(p => p.barcode === barcode && !p.deleted);
       if (!product || product.qty <= 0) {
         alert('Товар не найден или закончился');
         return;
@@ -451,8 +616,24 @@ input:focus, textarea:focus {
       }
 
       // Инициализация при загрузке
+      products = getProducts();
+      let prevProducts = JSON.stringify(products);
+      let prevBoxes = JSON.stringify(boxes);
+      let prevDraft = JSON.stringify(getDraft());
       renderProductsList();
       renderCart();
+      // Поллинг: перечитываем базу, чтобы изменения с других устройств появлялись сами
+      setInterval(function () {
+        const nowProducts = JSON.stringify(getProducts());
+        const nowBoxes = JSON.stringify(getBoxes());
+        const nowDraft = JSON.stringify(getDraft());
+        if (nowProducts !== prevProducts || nowBoxes !== prevBoxes || nowDraft !== prevDraft) {
+          prevProducts = nowProducts; prevBoxes = nowBoxes; prevDraft = nowDraft;
+          products = getProducts();
+          boxes = getBoxes();
+          renderProductsList();
+        }
+      }, 3000);
     </script>
   </body>
 </html>
