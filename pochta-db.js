@@ -36,7 +36,8 @@ var PDB = (function () {
       { id: 'form', title: 'Создать РПО' },
       { id: 'journal', title: 'Журнал РПО' },
       { id: 'rpo-receive', title: 'Приём входящей почты' },
-      { id: 'rpo-send', title: 'Исходящая почта' }
+      { id: 'rpo-send', title: 'Исходящая почта' },
+      { id: 'gibdd', title: 'ГИБДД' }
     ]},
     { panel: 'Продажа ТМЦ', items: [
       { id: 'sales-tmc', title: 'Продажа ТМЦ' },
@@ -45,7 +46,8 @@ var PDB = (function () {
     ]},
     { panel: 'Доставка', items: [
       { id: 'postman-task', title: 'Задание почтальону' },
-      { id: 'postman-delivery', title: 'Доставка отправлений' }
+      { id: 'postman-delivery', title: 'Доставка отправлений' },
+      { id: 'postmen', title: 'Почтальоны' }
     ]},
     { panel: 'Работа с клиентами', items: [
       { id: 'notices', title: 'Извещения' },
@@ -191,7 +193,7 @@ var PDB = (function () {
         });
         return out;
       }
-      var idf = null, ids = ['track', 'id', 'name', 'code', 'index', 'formId', 'key'];
+      var idf = null, ids = ['track', 'id', 'name', 'code', 'index', 'formId', 'key', 'bc', 'n'];
       for (var i = 0; i < ids.length; i++) {
         var f = ids[i];
         var okL = l.every(function (x) { return x && typeof x === 'object' && typeof x[f] === 'string' && x[f]; });
@@ -290,6 +292,7 @@ var PDB = (function () {
         if (rows.length) applyRemote(rows);
         if (!lastSync) syncMissing(rows); /* при первом полном pull выгружаем данные, которых в облаке нет */
       }
+      ensureFeatureMigration();
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
     }).catch(function () {});
@@ -397,6 +400,26 @@ var PDB = (function () {
       }
     } catch (eSeed) {}
   })();
+
+  /* --- новые разделы: разовая миграция доступов существующих отделений.
+     Вызывается и при загрузке, и после каждого pull — реестр может догрузиться из облака --- */
+  function ensureFeatureMigration() {
+    try {
+      var feats = [];
+      FEATURES.forEach(function (g) { g.items.forEach(function (it) { feats.push(it.id); }); });
+      var arr = branches();
+      var changed = false;
+      arr.forEach(function (br) {
+        if (!br || typeof br !== 'object') return;
+        if (!br.features || typeof br.features !== 'object') br.features = {};
+        feats.forEach(function (fid) {
+          if (!(fid in br.features)) { br.features[fid] = true; changed = true; }
+        });
+      });
+      if (changed) saveBranches(arr);
+    } catch (eMig) {}
+  }
+  ensureFeatureMigration();
   if (ready) {
     pullLoop();
     initialUpload();
@@ -409,7 +432,101 @@ var PDB = (function () {
     }, 30000);
   }
 
+  /* --- нумерация «окон» (кто вошёл в отделение) --- */
+  function nextWindow(idx) {
+    var seq = lsLoad(WINDOW_KEY, {});
+    var n = (parseInt(seq[idx], 10) || 0) + 1;
+    seq[idx] = n;
+    lsSave(WINDOW_KEY, seq);
+    if (ready) {
+      var d = lsLoad('pdb_dirty', {});
+      d[WINDOW_KEY] = 1;
+      lsSave('pdb_dirty', d);
+      schedulePush();
+    }
+    return n;
+  }
+
+  /* --- единые уникальные генераторы штрих-кодов и трек-номеров --- */
+  function genCode() {
+    var used = {};
+    try {
+      lsLoad(USED_KEY, []).forEach(function (c) { if (c) used[String(c)] = 1; });
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!/^br\d+_rpo_master_db$/.test(k)) continue;
+        try {
+          JSON.parse(localStorage.getItem(k) || '[]').forEach(function (r) { if (r && r.track) used[String(r.track)] = 1; });
+        } catch (e2) {}
+      }
+    } catch (e) {}
+    var code;
+    do {
+      code = '';
+      for (var j = 0; j < 13; j++) code += Math.floor(Math.random() * 10);
+      if (code.charAt(0) === '0') code = String(1 + Math.floor(Math.random() * 9)) + code.slice(1);
+    } while (used[code]);
+    used[code] = 1;
+    var arr = Object.keys(used);
+    lsSave(USED_KEY, arr);
+    if (ready) {
+      var d = lsLoad('pdb_dirty', {});
+      d[USED_KEY] = 1;
+      lsSave('pdb_dirty', d);
+      schedulePush();
+    }
+    return code;
+  }
+
+  /* --- хеширование паролей (SHA-256) --- */
+  function sha256(text) {
+    if (window.crypto && window.crypto.subtle && window.crypto.subtle.digest && typeof TextEncoder !== 'undefined') {
+      return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text))).then(function (buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+          return ('0' + b.toString(16)).slice(-2);
+        }).join('');
+      });
+    }
+    return Promise.resolve(String(text));
+  }
+  function adminAuth() { return lsLoad(ADMIN_AUTH_KEY, null); }
+  function setAdminAuth(hash) {
+    lsSave(ADMIN_AUTH_KEY, { hash: hash });
+    if (ready) {
+      var d = lsLoad('pdb_dirty', {});
+      d[ADMIN_AUTH_KEY] = 1;
+      lsSave('pdb_dirty', d);
+      schedulePush();
+    }
+  }
+  function checkAdmin(val) {
+    return sha256(val).then(function (h) {
+      var st = adminAuth();
+      if (!st || !st.hash) return h === DEFAULT_ADMIN_HASH;
+      return h === st.hash;
+    });
+  }
+  function setAdminPassword(oldVal, newVal) {
+    return sha256(oldVal).then(function (h) {
+      var st = adminAuth();
+      if (!st || !st.hash) st = { hash: DEFAULT_ADMIN_HASH };
+      if (h !== st.hash) return false;
+      return sha256(newVal).then(function (h2) { setAdminAuth(h2); return true; });
+    });
+  }
+
+  var USED_KEY = 'pdb_used_codes';
+  var WINDOW_KEY = 'pdb_window_seq';
+  var ADMIN_AUTH_KEY = 'pdb_admin_auth';
+  var DEFAULT_ADMIN_HASH = '91b4d142823f7d20c5f08df69122de43f35f057a988d9619f6d3138485c9a203';
+
   /* --- контроль доступа и шапка --- */
+  function isAdminBranch() {
+    var b = branch();
+    if (b === '192000') return true;
+    var info = branchInfo();
+    return !!(info && info.isAdmin);
+  }
   (function enforce() {
     var feat = null;
     try { feat = document.body.getAttribute('data-feature'); } catch (e) {}
@@ -434,10 +551,11 @@ var PDB = (function () {
 
   /* --- сообщения --- */
   var MSG_KEY = 'pdb_messages';
-  function msgs() { return lsLoad(MSG_KEY, []); }
+  function msgsRaw() { return lsLoad(MSG_KEY, []); }
+  function msgs() { return msgsRaw().filter(function (m) { return m && !m.deleted; }); }
   function sendMsg(from, to, text) {
     if (!text) return;
-    var arr = msgs();
+    var arr = msgsRaw();
     arr.push({ id: 'M' + Date.now() + '_' + Math.floor(Math.random() * 1000), from: from, to: to, text: String(text).slice(0, 2000), ts: Date.now() });
     lsSave(MSG_KEY, arr);
     if (!ready) return;
@@ -452,6 +570,27 @@ var PDB = (function () {
   function newSince(branchIdx, since) {
     return msgs().filter(function (m) { return m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL') && m.ts > since; });
   }
+  /* удаление сообщения: помечаем tombstone — после слияния исчезнет у всех устройств */
+  function deleteMsg(id) {
+    var raw = msgsRaw();
+    var m = null;
+    for (var i = 0; i < raw.length; i++) if (raw[i] && raw[i].id === id) m = raw[i];
+    if (!m) return false;
+    m.deleted = true;
+    lsSave(MSG_KEY, raw);
+    if (!ready) return true;
+    var d = lsLoad('pdb_dirty', {}); d[MSG_KEY] = 1; lsSave('pdb_dirty', d);
+    schedulePush();
+    return true;
+  }
+  /* удаление чужого ключа целиком (например, при удалении отделения) */
+  function dropForeign(key) {
+    try { localStorage.removeItem(key); } catch (e) { return false; }
+    if (!ready) return true;
+    var d = lsLoad('pdb_dirty', {}); d[key] = 1; lsSave('pdb_dirty', d);
+    schedulePush();
+    return true;
+  }
 
   /* --- виджет сообщений: кнопка справа снизу + баннер сверху --- */
   (function msgWidget() {
@@ -460,8 +599,7 @@ var PDB = (function () {
       var b = branch();
       if (!b) return false;
       var isIndex = !!document.getElementById('loginOverlay');
-      var isPage = !!document.body.getAttribute('data-feature');
-      if (!isIndex && !isPage) return false;
+      if (!isIndex) return false; /* чат сообщений — только на главной странице */
       if (document.getElementById('msgFab')) return false;
       var CSS = ''
         + '.msg-fab{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:#005bff;color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;z-index:2500;border:none;transition:transform .2s,background .2s;font-family:inherit}'
@@ -486,7 +624,12 @@ var PDB = (function () {
         + '.msg-input-row button:hover{background:#0044cc}'
         + '.msg-banner{position:fixed;top:14px;left:50%;margin-left:-240px;width:480px;max-width:92vw;background:#1a252f;color:#fff;padding:13px 20px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:2800;font-size:.95rem;opacity:0;transform:translateY(-12px);transition:opacity .35s,transform .35s;pointer-events:none}'
         + '.msg-banner.show{opacity:1;transform:translateY(0)}'
-        + '.msg-banner .mb-title{font-weight:700;margin-bottom:3px;font-size:.8rem;color:#8fb9ff;text-transform:uppercase;letter-spacing:.4px}';
+        + '.msg-banner .mb-title{font-weight:700;margin-bottom:3px;font-size:.8rem;color:#8fb9ff;text-transform:uppercase;letter-spacing:.4px}'
+        + '.msg-head select{padding:7px 9px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;font-size:.85rem;background:#fff;color:#1a252f;max-width:220px;margin:0 8px;font-weight:600}'
+        + '.msg-del{position:absolute;top:4px;right:6px;background:none;border:none;color:rgba(255,255,255,.75);font-size:13px;cursor:pointer;padding:1px 4px;font-family:inherit;line-height:1}'
+        + '.msg-bubble.them .msg-del{color:#9ca3af}'
+        + '.msg-del:hover{color:#fecaca}'
+        + '.msg-bubble{position:relative}';
       var st = document.createElement('style');
       st.textContent = CSS;
       document.head.appendChild(st);
@@ -502,9 +645,9 @@ var PDB = (function () {
 
       var panel = document.createElement('div');
       panel.className = 'msg-panel';
-      panel.innerHTML = '<div class="msg-head"><span>Сообщения</span><button class="msg-close" title="Закрыть">&times;</button></div>'
+      panel.innerHTML = '<div class="msg-head"><span>Сообщения</span><select class="msg-dest"></select><button class="msg-close" title="Закрыть">&times;</button></div>'
         + '<div class="msg-log"></div>'
-        + '<div class="msg-input-row"><input type="text" maxlength="2000" placeholder="Ответить администрации\u2026"><button type="button">Отправить</button></div>';
+        + '<div class="msg-input-row"><input type="text" maxlength="2000" placeholder="Текст сообщения\u2026"><button type="button">Отправить</button></div>';
 
       document.body.appendChild(fab);
       document.body.appendChild(panel);
@@ -512,6 +655,22 @@ var PDB = (function () {
       var log = panel.querySelector('.msg-log');
       var inp = panel.querySelector('.msg-input-row input');
       var sBtn = panel.querySelector('.msg-input-row button');
+      var destSel = panel.querySelector('.msg-dest');
+      var currentChat = 'admin';
+
+      function fillDest() {
+        var opts = '<option value="admin">Администрация</option>'
+          + '<option value="ALL">Всем отделениям (лента)</option>';
+        branches().forEach(function (x) {
+          if (String(x.index) === b) return;
+          opts += '<option value="' + esc(x.index) + '">Отделение ' + esc(x.index) + (x.name ? ' \u00b7 ' + esc(x.name) : '') + '</option>';
+        });
+        destSel.innerHTML = opts;
+        var ok = false;
+        for (var i = 0; i < destSel.options.length; i++) if (destSel.options[i].value === currentChat) ok = true;
+        if (ok) destSel.value = currentChat; else currentChat = destSel.value;
+      }
+      destSel.addEventListener('change', function () { currentChat = destSel.value; render(); inp.focus(); });
 
       function esc(s) {
         return (s === null || s === undefined ? '' : String(s))
@@ -527,18 +686,24 @@ var PDB = (function () {
         badge.textContent = n > 99 ? '99+' : String(n);
         badge.className = 'msg-badge' + (n ? ' on' : '');
       }
+      function pairFilter(m) {
+        if (currentChat === 'ALL') return m.to === 'ALL';
+        return (m.from === b && m.to === currentChat) || (m.from === currentChat && m.to === b);
+      }
       function render() {
-        var arr = msgs().filter(function (m) {
-          return m.to === b || m.to === 'ALL' || m.from === b;
-        }).sort(function (x, y) { return x.ts - y.ts; });
+        fillDest();
+        var arr = msgs().filter(pairFilter).sort(function (x, y) { return x.ts - y.ts; });
         if (!arr.length) {
-          log.innerHTML = '<div class="msg-empty">Сообщений пока нет.<br>Напишите администрации \u2014 она это увидит.</div>';
+          log.innerHTML = '<div class="msg-empty">В этом чате сообщений нет.<br>Выберите адресата и напишите первым.</div>';
         } else {
           var html = '';
           arr.forEach(function (m) {
             var me = m.from === b;
-            var who = me ? 'Отделение ' + b : (m.to === 'ALL' ? 'Администрация \u00b7 всем' : 'Администрация');
+            var who = me ? 'Вы \u00b7 отделение ' + b
+              : (currentChat === 'ALL' ? 'Администрация \u00b7 всем' : (m.from === 'admin' ? 'Администрация' : 'Отделение ' + m.from));
+            var del = me ? '<button class="msg-del" title="Удалить" data-id="' + esc(m.id) + '">&times;</button>' : '';
             html += '<div class="msg-bubble ' + (me ? 'me' : 'them') + '">'
+              + del
               + '<div class="msg-who">' + esc(who) + '</div>'
               + esc(m.text)
               + '<span class="msg-time">' + timeStr(m.ts) + '</span></div>';
@@ -548,6 +713,13 @@ var PDB = (function () {
         }
         updateBadge();
       }
+      log.addEventListener('click', function (ev) {
+        var t = ev.target;
+        if (t && t.classList && t.classList.contains('msg-del')) {
+          var id = t.getAttribute('data-id');
+          if (id) { deleteMsg(id); render(); }
+        }
+      });
       function toggle() {
         panel.classList.toggle('open');
         if (panel.classList.contains('open')) {
@@ -562,7 +734,7 @@ var PDB = (function () {
       function doSend() {
         var t = inp.value.trim();
         if (!t) return;
-        sendMsg(b, 'admin', t);
+        sendMsg(b, currentChat, t);
         inp.value = '';
         render();
       }
@@ -588,7 +760,7 @@ var PDB = (function () {
           seen = news[news.length - 1].ts;
           try { localStorage.setItem(seenKey, String(seen)); } catch (e3) {}
           var m = news[news.length - 1];
-          banner.innerHTML = '<div class="mb-title">' + (m.to === 'ALL' ? 'Всем отделениям' : 'Сообщение администрации') + '</div>' + esc(m.text);
+          banner.innerHTML = '<div class="mb-title">' + (m.to === 'ALL' ? 'Всем отделениям' : (m.from === 'admin' ? 'Сообщение администрации' : 'Сообщение от отделения ' + m.from)) + '</div>' + esc(m.text);
           banner.classList.add('show');
           clearTimeout(hideTimer);
           hideTimer = setTimeout(function () { banner.classList.remove('show'); }, 5200);
@@ -631,6 +803,7 @@ var PDB = (function () {
     branch: branch,
     branchInfo: branchInfo,
     branches: branches,
+    isAdminBranch: isAdminBranch,
     saveBranches: saveBranches,
     hasFeature: hasFeature,
     enterBranch: enterBranch,
@@ -638,7 +811,17 @@ var PDB = (function () {
     cloudConfigured: function () { return ready; },
     firstPullReady: function () { return pullOk || !ready; },
     saveForeign: saveForeign,
-    msgs: msgs,
+    dropForeign: dropForeign,
+    sha256: sha256,
+    adminAuth: adminAuth,
+    setAdminAuth: setAdminAuth,
+    checkAdmin: checkAdmin,
+    setAdminPassword: setAdminPassword,
+    DEFAULT_ADMIN_HASH: DEFAULT_ADMIN_HASH,
+    genCode: genCode,
+    nextWindow: nextWindow,
+    deleteMsg: deleteMsg,
+    msgs: function () { return lsLoad(MSG_KEY, []).filter(function (m) { return m && !m.deleted; }); },
     sendMsg: sendMsg,
     unreadFor: unreadFor,
     markRead: markRead,
