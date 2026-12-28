@@ -143,9 +143,10 @@ var PDB = (function () {
     if (extra) for (var n in extra) h[n] = extra[n];
     return h;
   }
-  function remoteGet(since) {
+  function remoteGet(since, extra) {
     var u = cfg.url + '/rest/v1/' + cfg.table + '?select=key,value,updated_at';
     if (since) u += '&updated_at=gt.' + encodeURIComponent(since);
+    if (extra) u += extra;
     return fetch(u, { headers: headers() }).then(function (r) {
       if (!r.ok) throw new Error('get ' + r.status);
       return r.json();
@@ -330,56 +331,87 @@ var PDB = (function () {
       lsSave('pdb_last_sync', lastSync);
     }).catch(function () {});
   }
+  /* немедленная доскачка свежих данных из облака — для приёма форм и отправлений на другом ПК */
+  function pullNow() {
+    if (!ready) return Promise.resolve(false);
+    return remoteGet(lastSync ? new Date(lastSync - 5000).toISOString() : null).then(function (rows) {
+      pullOk = true;
+      if (Array.isArray(rows)) {
+        if (rows.length) applyRemote(rows);
+        if (!lastSync) syncMissing(rows);
+      }
+      lastSync = Date.now();
+      lsSave('pdb_last_sync', lastSync);
+      return true;
+    }).catch(function () { return false; });
+  }
   var pushTimer = null;
   function schedulePush() {
     if (pushTimer) return;
     pushTimer = setTimeout(function () { pushTimer = null; pushLoop(); }, cfg.pushDebounce);
   }
+  var pushBusy = false;
   function pushLoop() {
-    if (!ready) return;
+    if (!ready || pushBusy) return;
     var d = lsLoad('pdb_dirty', {});
     var keys = Object.keys(d);
     if (!keys.length) return;
-    /* перед отправкой сливаем с облаком: локальные правки сохраняются,
-       но записи, добавленные другими ПК того же отделения, НЕ затираются */
-    remoteGet(null).then(function (rows) {
-      var cloud = {};
-      (Array.isArray(rows) ? rows : []).forEach(function (r) { if (r && r.key) cloud[r.key] = r.value; });
-      var items = [];
-      keys.forEach(function (k) {
-        var raw = localStorage.getItem(k);
-        if (raw === null) { delete d[k]; return; }
-        var val;
-        try { val = JSON.parse(raw); } catch (e) { delete d[k]; return; }
-        if (cloud[k] !== undefined && cloud[k] !== null) {
-          /* защита от затирания: локальный пустой список/словарь НЕ перезаписывает
-             непустые облачные данные — считаем облако главным, снимаем флаг */
-          var empL = (Array.isArray(val) && !val.length) || (val && typeof val === 'object' && !Array.isArray(val) && !Object.keys(val).length);
-          var rem = cloud[k];
-          /* реестр активных сессий (окон): протухшие сессии (> 2 мин без отклика) вычищаются
-             ЛЮБЫМ живым устройством, а пустой локальный словарь может затереть облако —
-             иначе протухшие окна навсегда занимали бы номера */
-          if (k === WSESSION_KEY) {
-            val = pruneSessions(val);
-            rem = pruneSessions(rem);
-            try { localStorage.setItem(k, JSON.stringify(val)); } catch (ePr) {}
+    /* ОПТИМИЗАЦИЯ: НЕ тянем всю таблицу облака — только dirty-ключи (in-фильтр).
+       Полный GET (весь app_data) на слабых каналах занимал десятки секунд и тормозил
+       каждую отправку; с фильтром push укладывается в доли секунды */
+    pushBusy = true;
+    var chunks = [];
+    for (var ci = 0; ci < keys.length; ci += 40) chunks.push(keys.slice(ci, ci + 40));
+    (function step(ix) {
+      if (ix >= chunks.length) { pushBusy = false; return; }
+      var chunk = chunks[ix];
+      var q = chunk.map(function (k) { return '"' + k + '"'; }).join(',');
+      remoteGet(null, '&key=in.' + encodeURIComponent(q)).then(function (rows) {
+        var cloud = {};
+        (Array.isArray(rows) ? rows : []).forEach(function (r) { if (r && r.key) cloud[r.key] = r.value; });
+        var items = [];
+        chunk.forEach(function (k) {
+          var raw = localStorage.getItem(k);
+          if (raw === null) { delete d[k]; return; }
+          var val;
+          try { val = JSON.parse(raw); } catch (e) { delete d[k]; return; }
+          if (cloud[k] !== undefined && cloud[k] !== null) {
+            /* защита от затирания: локальный пустой список/словарь НЕ перезаписывает
+               непустые облачные данные — считаем облако главным, снимаем флаг */
+            var empL = (Array.isArray(val) && !val.length) || (val && typeof val === 'object' && !Array.isArray(val) && !Object.keys(val).length);
+            var rem = cloud[k];
+            /* реестр активных сессий (окон): протухшие сессии (> 2 мин без отклика) вычищаются
+               ЛЮБЫМ живым устройством, а пустой локальный словарь может затереть облако —
+               иначе протухшие окна навсегда занимали бы номера */
+            if (k === WSESSION_KEY) {
+              val = pruneSessions(val);
+              rem = pruneSessions(rem);
+              try { localStorage.setItem(k, JSON.stringify(val)); } catch (ePr) {}
+            }
+            var empR = (Array.isArray(rem) && !rem.length) || (rem && typeof rem === 'object' && !Array.isArray(rem) && !Object.keys(rem).length);
+            if (empL && !empR && k !== WSESSION_KEY) { delete d[k]; return; }
+            try { val = mergeValues(val, rem, true); localStorage.setItem(k, JSON.stringify(val)); } catch (e2) {}
           }
-          var empR = (Array.isArray(rem) && !rem.length) || (rem && typeof rem === 'object' && !Array.isArray(rem) && !Object.keys(rem).length);
-          if (empL && !empR && k !== WSESSION_KEY) { delete d[k]; return; }
-          try { val = mergeValues(val, rem, true); localStorage.setItem(k, JSON.stringify(val)); } catch (e2) {}
-        }
-        items.push({ key: k, value: val, updated_at: new Date().toISOString() });
+          items.push({ key: k, value: val, updated_at: new Date().toISOString() });
+        });
+        try { lsSave('pdb_dirty', d); } catch (e3) {}
+        if (!items.length) { step(ix + 1); return; }
+        remoteUpsert(items).then(function () {
+          var d2 = lsLoad('pdb_dirty', {});
+          items.forEach(function (it) { delete d2[it.key]; });
+          lsSave('pdb_dirty', d2);
+          step(ix + 1);
+        }).catch(function () { pushBusy = false; });
+      }).catch(function () {
+        /* облако недоступно — не отправляем «вслепую», чтобы не затереть чужие данные; повторим позже */
+        pushBusy = false;
       });
-      lsSave('pdb_dirty', d);
-      if (!items.length) return;
-      remoteUpsert(items).then(function () {
-        var d2 = lsLoad('pdb_dirty', {});
-        items.forEach(function (it) { delete d2[it.key]; });
-        lsSave('pdb_dirty', d2);
-      }).catch(function () {});
-    }).catch(function () {
-      /* облако недоступно — не отправляем «вслепую», чтобы не затереть чужие данные; повторим позже */
-    });
+    })(0);
+  }
+  /* немедленная отправка без ожидания debounce — для критичных передач (формы, коробки) */
+  function pushNow() {
+    if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+    pushLoop();
   }
   /* Первый запуск: если облако пустое — выгрузить всё локальное */
   function initialUpload() {
@@ -889,7 +921,7 @@ var PDB = (function () {
     catch (e) { alert('Не удалось сохранить данные (возможно, память браузера переполнена).'); return false; }
     if (ready) {
       var d = lsLoad('pdb_dirty', {}); d[pk] = 1; lsSave('pdb_dirty', d);
-      schedulePush();
+      pushNow(); /* критичные передачи (формы, коробки) — сразу в облако, без debounce */
     }
     return true;
   }
@@ -916,6 +948,7 @@ var PDB = (function () {
     exitBranch: exitBranch,
     cloudConfigured: function () { return ready; },
     firstPullReady: function () { return pullOk || !ready; },
+    pullNow: pullNow,
     saveForeign: saveForeign,
     dropForeign: dropForeign,
     sha256: sha256,
@@ -927,6 +960,7 @@ var PDB = (function () {
     genCode: genCode,
     takeWindow: takeWindow,
     touchWindow: touchWindow,
+    pushNow: pushNow,
     barcodeSVG: barcodeSVG,
     C128_CODES: C128_CODES,
     deleteMsg: deleteMsg,
