@@ -231,7 +231,7 @@ main {  flex: 1; display: flex; gap: 20px; padding: 20px;  }
     </div>
   </main>
 
-  <script src="pochta-db.js?v=20"></script>
+  <script src="pochta-db.js?v=21"></script>
 <script>
     const STORAGE_KEY = 'db_tmc_products_v1';
     const CART_STORAGE_KEY = 'db_tmc_cart_v1';
@@ -259,6 +259,34 @@ main {  flex: 1; display: flex; gap: 20px; padding: 20px;  }
     }
 
     let cart = getCart();
+
+    // Удаление товара из витрины (tombstone — после синхронизации исчезнет у всех устройств)
+    function deleteProduct(index) {
+      const p = products[index];
+      if (!p) return;
+      if (!confirm('Удалить товар «' + p.name + '» из витрины?')) return;
+      p.deleted = true;
+      saveProducts(products);
+      renderProductsList();
+    }
+
+    // Редактирование товара из витрины
+    function editProduct(index) {
+      const p = products[index];
+      if (!p) return;
+      const nm = prompt('Название товара:', p.name || '');
+      if (nm === null) return;
+      const pr = parseFloat(prompt('Цена за штуку (₽):', p.price));
+      if (isNaN(pr) || pr < 0) { alert('Цена должна быть числом ≥ 0'); return; }
+      const fresh = getProducts();
+      const t = fresh[index];
+      if (!t) return;
+      if (nm.trim()) t.name = nm.trim();
+      t.price = pr;
+      saveProducts(fresh);
+      products = fresh;
+      renderProductsList();
+    }
 
     // Отрисовка списка товаров
     function renderProductsList() {
