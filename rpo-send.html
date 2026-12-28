@@ -146,7 +146,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 </div>
 <div id="toast" class="toast"></div>
 
-<script src="pochta-db.js?v=19"></script>
+<script src="pochta-db.js?v=20"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
@@ -288,6 +288,7 @@ function openSendAll() {
   pending.forEach(function(p) { p.formId = unified.id; });
   saveJSON(FORMS_KEY, forms);
   saveJSON(PENDING_KEY, pending);
+  PDB.pushNow(); /* форма уходит в облако сразу */
   document.getElementById('modalInfo').innerHTML = 'Будет отправлено отправлений: <b>' + pending.length
     + '</b>. Напечатайте единую сопроводительную форму (сводка по типам + штрих-код), затем подтвердите отправку.';
   document.getElementById('printGrid').innerHTML =
@@ -376,6 +377,7 @@ function confirmSendAll() {
   });
   saveJSON(MASTER_KEY, master);
   saveJSON(PENDING_KEY, []);
+  PDB.pushNow(); /* отправка уходит в облако сразу, без ожидания debounce */
   closeSendAll();
   loadData();
   showToast('Отправлено: ' + count + ' отправлени' + (count === 1 ? 'е' : 'й'));
