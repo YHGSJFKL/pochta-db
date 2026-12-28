@@ -148,7 +148,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -262,10 +262,11 @@ function addPublication() {
   render(); showToast('Издание добавлено');
 }
 function deletePublication(idx) {
+  if (!publications[idx] || publications[idx].deleted) return;
   if (!confirm('Удалить издание «' + publications[idx].name + '» со всеми выпусками?')) return;
-  publications.splice(idx, 1);
+  publications[idx].deleted = true; /* tombstone — после слияния исчезнет у всех устройств */
   saveJSON(PUBS_KEY, publications);
-  if (curPub >= publications.length) curPub = publications.length - 1;
+  if (curPub === idx) curPub = -1;
   render();
 }
 function selectPub(idx) { curPub = idx; render(); }
@@ -297,8 +298,11 @@ function addIssue() {
   }
 }
 function deleteIssue(iIdx) {
+  if (!publications[curPub] || publications[curPub].deleted) return;
+  const iss = publications[curPub].issues[iIdx];
+  if (!iss || iss.deleted) return;
   if (!confirm('Удалить выпуск?')) return;
-  publications[curPub].issues.splice(iIdx, 1);
+  iss.deleted = true; /* tombstone — после слияния исчезнет у всех устройств */
   saveJSON(PUBS_KEY, publications);
   render();
 }
@@ -311,28 +315,36 @@ function downloadIssue(iIdx) {
   a.click();
 }
 function render() {
-  document.getElementById('pubsList').innerHTML = publications.length === 0
+  const alive = [];
+  publications.forEach(function (p, idx) { if (p && !p.deleted) alive.push({ p: p, idx: idx }); });
+  document.getElementById('pubsList').innerHTML = alive.length === 0
     ? '<div class="drawer-empty" style="border:none;">Изданий пока нет</div>'
-    : publications.map(function(p, idx) {
+    : alive.map(function (a) {
+        const idx = a.idx, p = a.p;
+        const liveIssues = p.issues.filter(function (i) { return i && !i.deleted; });
         const priceCtl = isAdmin
           ? '<span style="display:flex;gap:6px;align-items:center;flex-shrink:0;"><input id="price-' + idx + '" type="number" min="0" step="0.01" value="' + (typeof p.price === 'number' ? p.price : '') + '" placeholder="цена" style="width:86px;padding:6px;font-family:inherit;"><button class="mini-btn mini-btn-add" onclick="savePubPrice(' + idx + ')">OK</button></span>'
           : '<span class="cnt" style="white-space:nowrap;">' + (typeof p.price === 'number' && p.price > 0 ? p.price + ' ₽' : 'цена не задана') + '</span>';
         return '<div class="pub-card ' + (idx === curPub ? 'active' : '') + '" onclick="selectPub(' + idx + ')">'
-          + '<div><b>' + escapeHtml(p.name) + '</b><div class="cnt">Выпусков: ' + p.issues.length + '</div></div>'
+          + '<div><b>' + escapeHtml(p.name) + '</b><div class="cnt">Выпусков: ' + liveIssues.length + '</div></div>'
           + priceCtl
           + (isAdmin ? '<button class="mini-btn mini-btn-delete" onclick="event.stopPropagation(); deletePublication(' + idx + ')">Удалить</button>' : '')
           + '</div>';
       }).join('');
+  if (curPub >= 0 && (!publications[curPub] || publications[curPub].deleted)) curPub = -1;
   if (curPub < 0 || curPub >= publications.length) {
     document.getElementById('curPubName').textContent = 'выберите издание';
     document.getElementById('issuesList').innerHTML = '<div class="drawer-empty" style="border:none;">Выберите издание слева</div>';
     return;
   }
   const pub = publications[curPub];
+  const aliveIssues = [];
+  pub.issues.forEach(function (iss, iIdx) { if (iss && !iss.deleted) aliveIssues.push({ iss: iss, iIdx: iIdx }); });
   document.getElementById('curPubName').textContent = pub.name;
-  document.getElementById('issuesList').innerHTML = pub.issues.length === 0
+  document.getElementById('issuesList').innerHTML = aliveIssues.length === 0
     ? '<div class="drawer-empty" style="border:none;">Выпусков пока нет</div>'
-    : pub.issues.map(function(iss, iIdx) {
+    : aliveIssues.map(function (a) {
+        const iss = a.iss, iIdx = a.iIdx;
         return '<div class="issue-card"><div><div class="inm">' + escapeHtml(iss.name) + '</div>'
           + '<div class="sub">' + (iss.pdf ? '<span class="pdf-chip">PDF</span> ' + escapeHtml(iss.pdfName || '') : 'без PDF') + '</div></div>'
           + '<div style="display:flex;gap:6px;">'
