@@ -272,6 +272,21 @@ header, main { position: relative; z-index: 1; }
   </div>
 </main>
 
+<style>
+#splash { position: fixed; inset: 0; background: #f4f6f9; z-index: 6000; display: flex; align-items: center; justify-content: center; transition: opacity .35s; }
+#splash .spin { width: 44px; height: 44px; border: 4px solid #d1d5db; border-top-color: #005bff; border-radius: 50%; margin: 14px auto 12px; animation: spSpin 1s linear infinite; }
+#splash .msg { color: #6b7280; font-size: .95rem; }
+@keyframes spSpin { to { transform: rotate(360deg); } }
+</style>
+<div id="splash">
+  <div style="text-align:center;">
+    <div style="font-size:2.6rem;">&#9993;&#65039;</div>
+    <div style="font-weight:700;font-size:1.2rem;margin-top:8px;">Почта ДБ</div>
+    <div class="spin"></div>
+    <div class="msg">Ждите, пока все отделения загрузятся…</div>
+  </div>
+</div>
+
 <div class="login-overlay" id="loginOverlay">
   <div class="login-card">
     <div class="login-mark">&#9993;&#65039;</div>
@@ -285,7 +300,7 @@ header, main { position: relative; z-index: 1; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=18"></script>
+<script src="pochta-db.js?v=19"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -303,39 +318,8 @@ function iconSvg(kind, size) {
   if (kind === 'banderol') return head + '<rect x="4" y="6.5" width="16" height="12" rx="2"/><path d="M12 6.5v12"/><path d="M10 4.5h4v2h-4z"/></svg>';
   return head + '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>';
 }
-var CODE39 = {
-  '0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw',
-  '5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn',
-  'A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn',
-  'F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn',
-  'K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn',
-  'P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn',
-  'U':'wwnnnnnnn','V':'nwwnnnnnn','W':'wwwnnnnnn','X':'nwnnwnnnn','Y':'wwnnwnnnn',
-  'Z':'nwwnwnnnn','-':'nwnnnnwnn','.':'wwnnnnwnn',' ':'nwwnnnwnn',
-  '$':'nwnwnwnnn','/':'nwnwnnnwn','+':'nwnnnwnwn','%':'nnnwnwnwn','*':'nwnnwnwnn'
-};
-function code39Svg(text, opts) {
-  opts = opts || {};
-  var narrow = opts.narrow || 2, wide = narrow * 3, height = opts.height || 48,
-      showText = opts.showText !== false, fontSize = opts.fontSize || 14, color = opts.color || '#000';
-  var raw = ('*' + String(text).toUpperCase() + '*').split('').filter(function(ch){ return CODE39[ch] !== undefined; }).join('');
-  if (!raw) return '';
-  var x = 10 * narrow, bars = [];
-  for (var i = 0; i < raw.length; i++) {
-    var pat = CODE39[raw.charAt(i)];
-    for (var j = 0; j < 9; j++) {
-      var w = pat.charAt(j) === 'w' ? wide : narrow;
-      if (j % 2 === 0) bars.push({ x: x, w: w });
-      x += w + (j < 8 ? narrow : 0);
-    }
-  }
-  var width = x + 10 * narrow;
-  var textH = showText ? fontSize + 6 : 0;
-  var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + (height + textH) + '" width="' + width + '" height="' + (height + textH) + '" style="max-width:100%">';
-  bars.forEach(function(b) { svg += '<rect x="' + b.x + '" y="0" width="' + b.w + '" height="' + height + '" fill="' + color + '"/>'; });
-  if (showText) svg += '<text x="' + (width / 2) + '" y="' + (height + fontSize + 2) + '" text-anchor="middle" font-family="monospace" font-size="' + fontSize + '" fill="' + color + '">' + escapeHtml(text) + '</text>';
-  return svg + '</svg>';
-}
+/* Штрих-код: единый генератор Code 128 в pochta-db.js — компактный, контрастный, читаемый сканерами */
+function code39Svg(text, opts) { return PDB.barcodeSVG(text, opts); }
 function barcodeInto(el, text, opts) { el.innerHTML = code39Svg(text, opts); }
 function todayStr() { return new Date().toLocaleDateString('ru-RU'); }
 function fmtDate(d) { return d ? d.toLocaleDateString('ru-RU') : ''; }
@@ -583,6 +567,21 @@ setInterval(function () {
   applyBranchUI(info);
   refreshAdminUI();
 }, 2500);
+/* Заставка загрузки: скрывается, когда отделения загрузились из облака (или нет сети) */
+(function splashWait() {
+  var sp = document.getElementById('splash');
+  if (!sp) return;
+  var t0 = Date.now();
+  var timer = setInterval(function () {
+    if (PDB.firstPullReady() || Date.now() - t0 > 12000) {
+      clearInterval(timer);
+      sp.style.opacity = '0';
+      setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 350);
+      refreshAdminUI();
+      if (!PDB.branchInfo()) document.getElementById('loginOverlay').classList.add('open');
+    }
+  }, 250);
+})();
 </script>
 </body>
 </html>
