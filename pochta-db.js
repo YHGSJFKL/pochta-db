@@ -609,6 +609,42 @@ var PDB = (function () {
   var ADMIN_AUTH_KEY = 'pdb_admin_auth';
   var DEFAULT_ADMIN_HASH = '91b4d142823f7d20c5f08df69122de43f35f057a988d9619f6d3138485c9a203';
 
+  /* --- единый генератор штрих-кодов Code 128 (подмножество B): компактнее и читаемее Code 39,
+   полосы рисуются SVG с тихой зоной 10 модулей и текстом под кодом --- */
+  var C128_CODES = ['11011001100','11001101100','11001100110','10010011000','10010001100','10001001100','10011001000','10011000100','10001100100','11001001000','11001000100','11000100100','10110011100','10011011100','10011001110','10111001100','10011101100','10011100110','11001110010','11001011100','11001001110','11011100100','11001110100','11101101110','11101001100','11100101100','11100100110','11101100100','11100110100','11100110010','11011011000','11011000110','11000110110','10100011000','10001011000','10001000110','10110001000','10001101000','10001100010','11010001000','11000101000','11000100010','10110111000','10110001110','10001101110','10111011000','10111000110','10001110110','11101110110','11010001110','11000101110','11011101000','11011100010','11011101110','11101011000','11101000110','11100010110','11101101000','11101100010','11100011010','11101111010','11001000010','11110001010','10100110000','10100001100','10010110000','10010000110','10000101100','10000100110','10110010000','10110000100','10011010000','10011000010','10000110100','10000110010','11000010010','11001010000','11110111010','11000010100','10001111010','10100111100','10010111100','10010011110','10111100100','10011110100','10011110010','11110100100','11110010100','11110010010','11011011110','11011110110','11110110110','10101111000','10100011110','10001011110','10111101000','10111100010','11110101000','11110100010','10111011110','10111101110','11101011110','11110101110','11010000100','11010010000','11010011100'];
+  var C128_STOP = '1100011101011';
+  function barcodeSVG(text, opts) {
+    opts = opts || {};
+    var data = String(text === undefined || text === null ? '' : text).replace(/[^\x20-\x7e]/g, '');
+    if (!data) return '';
+    var codes = [104]; /* START B */
+    for (var i = 0; i < data.length; i++) codes.push(data.charCodeAt(i) - 32);
+    var sum = 104;
+    for (var j = 1; j < codes.length; j++) sum += codes[j] * j;
+    codes.push(sum % 103);
+    codes.push(106); /* STOP */
+    var bits = '';
+    for (var c = 0; c < codes.length; c++) bits += (codes[c] === 106 ? C128_STOP : C128_CODES[codes[c]]);
+    var mod = opts.module || 2, height = opts.height || 46,
+        showText = opts.showText !== false, fontSize = opts.fontSize || 13, color = opts.color || '#000';
+    var x = 10, bars = [];
+    var run = 1;
+    for (var k = 1; k <= bits.length; k++) {
+      if (k < bits.length && bits.charAt(k) === bits.charAt(k - 1)) { run++; continue; }
+      if (bits.charAt(k - 1) === '1') bars.push({ x: x, w: run });
+      x += run;
+      run = 1;
+    }
+    var width = x + 10;
+    var textH = showText ? fontSize + 6 : 0;
+    var esc = data.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + (height + textH) + '" width="' + width + '" height="' + (height + textH) + '" style="max-width:100%;display:block;">';
+    svg += '<rect x="0" y="0" width="' + width + '" height="' + (height + textH) + '" fill="#fff"/>';
+    bars.forEach(function (b) { svg += '<rect x="' + b.x + '" y="0" width="' + b.w + '" height="' + height + '" fill="' + color + '"/>'; });
+    if (showText) svg += '<text x="' + (width / 2) + '" y="' + (height + fontSize + 2) + '" text-anchor="middle" font-family="monospace" font-size="' + fontSize + '" fill="' + color + '">' + esc + '</text>';
+    return svg + '</svg>';
+  }
+
   /* --- контроль доступа и шапка --- */
   function isAdminBranch() {
     try { if (sessionStorage.getItem('pdb_admin_view') === '1') return true; } catch (eSav) {}
@@ -891,6 +927,8 @@ var PDB = (function () {
     genCode: genCode,
     takeWindow: takeWindow,
     touchWindow: touchWindow,
+    barcodeSVG: barcodeSVG,
+    C128_CODES: C128_CODES,
     deleteMsg: deleteMsg,
     msgs: function () { return lsLoad(MSG_KEY, []).filter(function (m) { return m && !m.deleted; }); },
     sendMsg: sendMsg,
