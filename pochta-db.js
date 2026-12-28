@@ -189,7 +189,7 @@ var PDB = (function () {
   function mergeValues(l, r, localWins) {
     function isPrim(x) { return x === null || typeof x !== 'object'; }
     if (Array.isArray(l) && Array.isArray(r)) {
-      if (!l.length) return r;
+      if (!l.length) return r.filter(function (x) { return x.deleted !== true; });
       if (!r.length) return l;
       var allPrim = l.every(isPrim) && r.every(isPrim);
       if (allPrim) {
@@ -221,17 +221,28 @@ var PDB = (function () {
         for (kn in other) if (!(kn in out)) out[kn] = other[kn];
         var aDel = a.deleted === true, bDel = b.deleted === true;
         var aRev = a.deleted === false, bRev = b.deleted === false;
+        if (aDel && bDel) return null; /* удаление подтверждено обеими сторонами — запись вычищается */
         if (aDel || bDel) {
           if ((aDel && bRev) || (bDel && aRev)) delete out.deleted;
           else out.deleted = true;
         } else if (aRev || bRev) { delete out.deleted; }
         return out;
       }
-      var res = l.map(function (x) { return (x[idf] in map) ? joinRec(x, map[x[idf]]) : x; });
+      var res = [];
+      l.forEach(function (x) {
+        if (x[idf] in map) {
+          var m = joinRec(x, map[x[idf]]);
+          if (m) res.push(m);
+        } else if (x.deleted !== true) {
+          /* локальный tombstone без облачной копии — запись уже удалена везде, вычищаем */
+          res.push(x);
+        }
+      });
       r.forEach(function (x) {
         var found = false;
-        for (var j = 0; j < res.length; j++) if (res[j][idf] === x[idf]) { found = true; break; }
-        if (!found) res.push(x);
+        for (var j = 0; j < res.length; j++) if (res[j] && res[j][idf] === x[idf]) { found = true; break; }
+        /* облачный tombstone без локальной копии не переносится — иначе tombstone-карусель */
+        if (!found && x.deleted !== true) res.push(x);
       });
       return res;
     }
@@ -389,7 +400,12 @@ var PDB = (function () {
               try { localStorage.setItem(k, JSON.stringify(val)); } catch (ePr) {}
             }
             var empR = (Array.isArray(rem) && !rem.length) || (rem && typeof rem === 'object' && !Array.isArray(rem) && !Object.keys(rem).length);
-            if (empL && !empR && k !== WSESSION_KEY) { delete d[k]; return; }
+            if (empL && !empR && k !== WSESSION_KEY) {
+              /* исключение: облако содержит ТОЛЬКО tombstone-записи — это не данные,
+                 разрешаем перезапись пустым значением, чтобы tombstone вычистились */
+              var remOnlyTomb = Array.isArray(rem) && rem.length > 0 && rem.every(function (x) { return x && x.deleted === true; });
+              if (!remOnlyTomb) { delete d[k]; return; }
+            }
             try { val = mergeValues(val, rem, true); localStorage.setItem(k, JSON.stringify(val)); } catch (e2) {}
           }
           items.push({ key: k, value: val, updated_at: new Date().toISOString() });
@@ -720,11 +736,31 @@ var PDB = (function () {
     var d = lsLoad('pdb_dirty', {}); d[MSG_KEY] = 1; lsSave('pdb_dirty', d);
     schedulePush();
   }
-  function unreadFor(branchIdx) {
-    var read = lsLoad('pdb_msg_read_' + branchIdx, 0);
-    return msgs().filter(function (m) { return m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL') && m.ts > read; }).length;
+  /* прочитанные сообщения: список id (синхронизируется через облако — union копий).
+     Прочитанное фиксируется по id — сообщение не «воскресает» при пересинхронизации */
+  function readIds() {
+    var v = lsLoad('pdb_msg_read', []);
+    return Array.isArray(v) ? v : [];
   }
-  function markRead(branchIdx) { lsSave('pdb_msg_read_' + branchIdx, Date.now()); }
+  function unreadFor(branchIdx) {
+    var read = readIds();
+    return msgs().filter(function (m) { return m && !m.deleted && m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL') && read.indexOf(m.id) < 0; }).length;
+  }
+  function markSeen(ids) {
+    if (!ids || !ids.length) return;
+    var read = readIds();
+    var added = 0;
+    ids.forEach(function (id) { if (read.indexOf(id) < 0) { read.push(id); added++; } });
+    if (!added) return;
+    if (read.length > 500) read = read.slice(read.length - 500);
+    lsSave('pdb_msg_read', read);
+    if (!ready) return;
+    var d = lsLoad('pdb_dirty', {}); d['pdb_msg_read'] = 1; lsSave('pdb_dirty', d);
+    schedulePush();
+  }
+  function markRead(branchIdx) { /* совместимость: помечает прочитанными всё, что адресовано отделению */
+    markSeen(msgs().filter(function (m) { return m && !m.deleted && m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL'); }).map(function (m) { return m.id; }));
+  }
   function newSince(branchIdx, since) {
     return msgs().filter(function (m) { return m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL') && m.ts > since; });
   }
@@ -851,6 +887,8 @@ var PDB = (function () {
       function render() {
         fillDest();
         var arr = msgs().filter(pairFilter).sort(function (x, y) { return x.ts - y.ts; });
+        /* открытый чат = прочитанный: счётчик на значке показывается только для непрочитанного */
+        markSeen(arr.filter(function (m) { return m && !m.deleted && m.from !== b; }).map(function (m) { return m.id; }));
         if (!arr.length) {
           log.innerHTML = '<div class="msg-empty">В этом чате сообщений нет.<br>Выберите адресата и напишите первым.</div>';
         } else {
