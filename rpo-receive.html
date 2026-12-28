@@ -152,7 +152,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=15"></script>
+<script src="pochta-db.js?v=19"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -170,39 +170,8 @@ function iconSvg(kind, size) {
   if (kind === 'banderol') return head + '<rect x="4" y="6.5" width="16" height="12" rx="2"/><path d="M12 6.5v12"/><path d="M10 4.5h4v2h-4z"/></svg>';
   return head + '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>';
 }
-var CODE39 = {
-  '0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw',
-  '5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn',
-  'A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn',
-  'F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn',
-  'K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn',
-  'P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn',
-  'U':'wwnnnnnnn','V':'nwwnnnnnn','W':'wwwnnnnnn','X':'nwnnwnnnn','Y':'wwnnwnnnn',
-  'Z':'nwwnwnnnn','-':'nwnnnnwnn','.':'wwnnnnwnn',' ':'nwwnnnwnn',
-  '$':'nwnwnwnnn','/':'nwnwnnnwn','+':'nwnnnwnwn','%':'nnnwnwnwn','*':'nwnnwnwnn'
-};
-function code39Svg(text, opts) {
-  opts = opts || {};
-  var narrow = opts.narrow || 2, wide = narrow * 3, height = opts.height || 48,
-      showText = opts.showText !== false, fontSize = opts.fontSize || 14, color = opts.color || '#000';
-  var raw = ('*' + String(text).toUpperCase() + '*').split('').filter(function(ch){ return CODE39[ch] !== undefined; }).join('');
-  if (!raw) return '';
-  var x = 10 * narrow, bars = [];
-  for (var i = 0; i < raw.length; i++) {
-    var pat = CODE39[raw.charAt(i)];
-    for (var j = 0; j < 9; j++) {
-      var w = pat.charAt(j) === 'w' ? wide : narrow;
-      if (j % 2 === 0) bars.push({ x: x, w: w });
-      x += w + (j < 8 ? narrow : 0);
-    }
-  }
-  var width = x + 10 * narrow;
-  var textH = showText ? fontSize + 6 : 0;
-  var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + (height + textH) + '" width="' + width + '" height="' + (height + textH) + '" style="max-width:100%">';
-  bars.forEach(function(b) { svg += '<rect x="' + b.x + '" y="0" width="' + b.w + '" height="' + height + '" fill="' + color + '"/>'; });
-  if (showText) svg += '<text x="' + (width / 2) + '" y="' + (height + fontSize + 2) + '" text-anchor="middle" font-family="monospace" font-size="' + fontSize + '" fill="' + color + '">' + escapeHtml(text) + '</text>';
-  return svg + '</svg>';
-}
+/* Штрих-код: единый генератор Code 128 в pochta-db.js — компактный, контрастный, читаемый сканерами */
+function code39Svg(text, opts) { return PDB.barcodeSVG(text, opts); }
 function barcodeInto(el, text, opts) { el.innerHTML = code39Svg(text, opts); }
 function todayStr() { return new Date().toLocaleDateString('ru-RU'); }
 function fmtDate(d) { return d ? d.toLocaleDateString('ru-RU') : ''; }
