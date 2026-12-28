@@ -152,7 +152,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=19"></script>
+<script src="pochta-db.js?v=20"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -250,6 +250,38 @@ function findFormItem(track) {
   }
   return null;
 }
+/* Добавление единой формы в список приёма (отдельная функция — используется и после доскачивания из облака) */
+function acceptUnifiedForm(f) {
+  if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
+  const items = f.items.map(function(it) {
+    let m = findTrack(it.track);
+    if (!m) { const g = findTrackGlobal(it.track); if (g) m = g.rec; }
+    const item = { track: it.track, type: it.type || (m && m.type) || 'Письмо', accepted: false, regNum: null, recipient: (m && m.recipient) || '', sender: (m && m.sender) || '' };
+    const a = pending.accepted.find(function(x) { return x.track === it.track; });
+    if (m && m.status === 'at-office') {
+      item.accepted = true; item.regNum = a ? a.regNum : m.regNum; item.ord = 0;
+    } else if (a) {
+      item.accepted = true; item.regNum = a.regNum; item.ord = 0;
+    }
+    return item;
+  });
+  if (items.length && items.every(function(i) { return i.accepted; })) { showToast('Все отправления из формы уже в отделении'); return; }
+  pending.forms.push({ formId: f.id, unified: true, type: 'Единая форма', from: f.from || '', items: items });
+  saveJSON(PENDING_KEY, pending);
+  render(); refocus();
+}
+/* Добавление одиночной формы в список приёма */
+function acceptSingleForm(f) {
+  if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
+  const m = findTrack(f.track);
+  if (m && m.status === 'at-office') { showToast('Отправление из этой формы уже в отделении'); return; }
+  const items = [{ track: f.track, type: f.type || (m ? m.type : 'Письмо'), accepted: false, regNum: null }];
+  const a0 = pending.accepted.find(function(x) { return x.track === f.track; });
+  if (a0) { items[0].accepted = true; items[0].regNum = a0.regNum; items[0].ord = 0; }
+  pending.forms.push({ formId: f.id, type: items[0].type, items: items });
+  saveJSON(PENDING_KEY, pending);
+  render(); refocus();
+}
 
 function addScan(raw) {
   const val = (raw || '').trim().toUpperCase();
@@ -257,53 +289,58 @@ function addScan(raw) {
   if (val.indexOf('PDBOUT-') === 0) {
     const fid = val.slice(7);
     const f = findFormById(fid, false);
-    if (!f) { showToast('Форма ' + val + ' не найдена в базе'); return; }
-    if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
-    const m = findTrack(f.track);
-    if (m && m.status === 'at-office') { showToast('Отправление из этой формы уже в отделении'); return; }
-    const items = [{ track: f.track, type: f.type || (m ? m.type : 'Письмо'), accepted: false, regNum: null }];
-    if (pending.accepted.some(function(a) { return a.track === f.track; })) {
-      const a = pending.accepted.find(function(x) { return x.track === f.track; });
-      items[0].accepted = true; items[0].regNum = a.regNum; items[0].ord = 0;
+    if (!f) {
+      /* форма могла ещё не доехать из облака — доскачиваем и ищем снова */
+      PDB.pullNow().then(function () {
+        const f2 = findFormById(fid, false);
+        if (!f2) { showToast('Форма ' + val + ' не найдена в базе'); return; }
+        acceptSingleForm(f2);
+      });
+      return;
     }
-    pending.forms.push({ formId: f.id, type: items[0].type, items: items });
-    saveJSON(PENDING_KEY, pending);
-    render(); refocus();
+    acceptSingleForm(f);
     return;
   }
   if (val.indexOf('PDBALL-') === 0) {
     const fid = val.slice(7);
     const f = findFormById(fid, true);
-    if (!f) { showToast('Единая форма ' + val + ' не найдена в базе'); return; }
-    if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
-    const items = f.items.map(function(it) {
-      let m = findTrack(it.track);
-      if (!m) { const g = findTrackGlobal(it.track); if (g) m = g.rec; }
-      const item = { track: it.track, type: it.type || (m && m.type) || 'Письмо', accepted: false, regNum: null, recipient: (m && m.recipient) || '', sender: (m && m.sender) || '' };
-      const a = pending.accepted.find(function(x) { return x.track === it.track; });
-      if (m.status === 'at-office') {
-        item.accepted = true; item.regNum = a ? a.regNum : m.regNum; item.ord = 0;
-      } else if (a) {
-        item.accepted = true; item.regNum = a.regNum; item.ord = 0;
-      }
-      return item;
-    });
-    if (items.length && items.every(function(i) { return i.accepted; })) { showToast('Все отправления из формы уже в отделении'); return; }
-    pending.forms.push({ formId: f.id, unified: true, type: 'Единая форма', from: f.from || '', items: items });
-    saveJSON(PENDING_KEY, pending);
-    render(); refocus();
+    if (!f) {
+      /* форма могла ещё не доехать из облака — доскачиваем и ищем снова */
+      PDB.pullNow().then(function () {
+        const f2 = findFormById(fid, true);
+        if (!f2) { showToast('Единая форма ' + val + ' не найдена в базе'); return; }
+        acceptUnifiedForm(f2);
+      });
+      return;
+    }
+    acceptUnifiedForm(f);
     return;
   }
   if (pending.accepted.some(function(p) { return p.track === val; })) { showToast('Отправление уже в списке'); return; }
   let m = findTrack(val);
   let fromBranch = '';
   if (!m) {
-    /* нет в этом отделении — ищем по всем отделениям (отправление из другой почты) */
-    const g = findTrackGlobal(val);
-    if (!g) { showToast('Трек ' + val + ' не найден в базе — оформите его в разделе «Создать РПО»'); return; }
-    fromBranch = g.fromBranch;
-    m = g.rec;
+    /* нет в этом отделении — ищем по всем отделениям (отправление из другой почты);
+       если не нашли сразу — доскачиваем из облака (отправление могли отправить секунду назад) */
+    let g = findTrackGlobal(val);
+    if (!g) {
+      PDB.pullNow().then(function () {
+        const g2 = findTrackGlobal(val);
+        if (!g2) { showToast('Трек ' + val + ' не найден в базе — оформите его в разделе «Создать РПО»'); return; }
+        addScanTrack(g2);
+      });
+      return;
+    }
+    addScanTrack(g);
+    return;
   }
+  addScanTrack({ rec: m, fromBranch: '' });
+}
+/* Регистрация отправления в приёме (после успешного поиска) */
+function addScanTrack(g) {
+  const fromBranch = g.fromBranch || '';
+  const m = g.rec;
+  const val = m.track;
   if (m.status === 'new') { showToast('Отправление ещё не отправлено (оформлено в исходящем отделении)'); return; }
   if (m.status === 'at-office') { showToast(fromBranch ? 'Отправление уже принято в другом отделении' : 'Отправление уже находится в отделении'); return; }
   if (m.status === 'delivered') { showToast('Отправление уже доставлено получателю'); return; }
