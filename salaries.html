@@ -141,7 +141,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   </div>
 </div>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 const STORAGE_KEY = 'db_salaries_people_v3';
@@ -168,8 +168,8 @@ function fmtRub(n) { return (Math.round(n * 100) / 100).toLocaleString('ru-RU') 
 function renderPeopleList(filtered) {
   const container = document.getElementById('people-list');
   const list = currentFilteredIds
-    ? people.filter(function(p) { return currentFilteredIds.includes(p.id); })
-    : people;
+    ? people.filter(function(p) { return p && !p.deleted && currentFilteredIds.includes(p.id); })
+    : people.filter(function(p) { return p && !p.deleted; });
   container.innerHTML = list.length === 0
     ? '<div class="empty-cell" style="padding:20px;">Сотрудников нет или ничего не найдено. Добавьте первого слева.</div>'
     : list.map(function(p) {
@@ -309,7 +309,8 @@ function cancelEdit() {
 }
 function deletePerson(id) {
   if (!confirm('Удалить сотрудника? История выплат тоже будет удалена.')) return;
-  people = people.filter(function(p) { return p.id !== id; });
+  const p = people.find(function (x) { return x.id === id; });
+  if (p) p.deleted = true; /* tombstone — после слияния сотрудник исчезнет у всех устройств */
   savePeople();
   renderPeopleList();
   if (currentPersonId === id) closeEmployeePanel();
