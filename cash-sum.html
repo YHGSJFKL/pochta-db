@@ -160,7 +160,7 @@ input:focus {  outline: none; border-color: var(--accent); background: #fff;  }
     </div>
   </main>
 
-  <script src="pochta-db.js?v=20"></script>
+  <script src="pochta-db.js?v=21"></script>
 <script>
     const STORAGE_KEY_CASH = 'db_cash_records_v2';
 
@@ -174,18 +174,25 @@ input:focus {  outline: none; border-color: var(--accent); background: #fff;  }
     }
 
     let records = getRecords();
+    /* миграция: старым записям добавляем id — без него tombstone-удаления не сработают после слияния */
+    if (records.some(r => r && !r.id)) {
+      records.forEach(r => { if (r && !r.id) r.id = 'CR' + Date.now() + Math.random().toString(36).slice(2, 6); });
+      saveRecords(records);
+    }
 
     // Отрисовка истории
     function renderHistory() {
       const container = document.getElementById('history-list');
+      const list = records.filter(r => r && !r.deleted);
       container.innerHTML = '';
-      // Новые сверху
-      records.slice().reverse().forEach((r, idx) => {
+      // Новые сверху; для кнопок передаём настоящий индекс в массиве records
+      list.slice().reverse().forEach((r, ridx) => {
+        const idx = records.indexOf(r);
         const div = document.createElement('div');
         div.className = 'history-item';
         div.innerHTML = `
           <div class="history-meta">
-            <strong>Пересчёт №${idx + 1}</strong><br>
+            <strong>Пересчёт №${list.length - ridx}</strong><br>
             Дата и время: ${r.date_check} ${r.time_check}
           </div>
           <div class="history-amount">${r.amount} ₽</div>
@@ -215,6 +222,7 @@ input:focus {  outline: none; border-color: var(--accent); background: #fff;  }
       const dateReport = now.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
       const newRecord = {
+        id: 'CR' + Date.now(),
         amount: amount,
         date_check: dateCheck,
         time_check: timeCheck,
@@ -229,10 +237,11 @@ input:focus {  outline: none; border-color: var(--accent); background: #fff;  }
       alert('Отметка о пересчёте добавлена в историю');
     }
 
-    // Удаление записи
+    // Удаление записи (tombstone — исчезает у всех устройств после синхронизации)
     function deleteRecord(index) {
       if (!confirm('Удалить эту отметку о пересчёте?')) return;
-      records.splice(index, 1);
+      const r = records[index];
+      if (r) r.deleted = true;
       saveRecords(records);
       renderHistory();
     }
