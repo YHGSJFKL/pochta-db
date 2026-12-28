@@ -171,7 +171,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -237,7 +237,9 @@ let master = [], assignments = [], couriers = [], scanned = loadJSON(PENDING_KEY
 function normalizeCouriers(list) {
   return (list || []).map(function(c) {
     if (typeof c === 'string') return { name: c, zone: '' };
-    return { name: c.name || '', zone: c.zone || '' };
+    var out = { name: c.name || '', zone: c.zone || '' };
+    if (c && c.deleted === true) out.deleted = true; /* tombstone сохраняется до полной чистки */
+    return out;
   });
 }
 
@@ -289,25 +291,26 @@ function removeScanned(track) {
 }
 function removeAssignment(track) {
   if (!confirm('Удалить запись из журнала заданий?')) return;
-  assignments = assignments.filter(function(a) { return a.track !== track; });
+  const a = assignments.find(function (x) { return x.track === track; });
+  if (a) a.deleted = true; /* tombstone — после слияния запись исчезнет у всех устройств */
   saveJSON(ASSIGN_KEY, assignments);
   render();
 }
 function render() {
   master = loadJSON(MASTER_KEY, []);
   assignments = loadJSON(ASSIGN_KEY, []);
-  couriers = normalizeCouriers(loadJSON(COURIERS_KEY, []));
+  couriers = normalizeCouriers(loadJSON(COURIERS_KEY, [])).filter(function (c) { return !c.deleted; });
   renderCouriers();
   document.getElementById('scanCount').textContent = scanned.length;
   function currentStatus(track) {
     const m = master.find(function(r) { return r.track === track; });
     return m ? m.status : '';
   }
-  document.getElementById('statAssigned').textContent = assignments.length;
-  document.getElementById('statDelivery').textContent = assignments.filter(function(a) { return currentStatus(a.track) === 'delivery'; }).length;
+  document.getElementById('statAssigned').textContent = assignments.filter(function(a) { return a && !a.deleted; }).length;
+  document.getElementById('statDelivery').textContent = assignments.filter(function(a) { return a && !a.deleted && currentStatus(a.track) === 'delivery'; }).length;
   document.getElementById('statDelivered').textContent = master.filter(function(r) { return r.status === 'delivered'; }).length;
 
-  const rows = assignments.slice().reverse().slice(0, 40);
+  const rows = assignments.filter(function (a) { return a && !a.deleted; }).slice().reverse().slice(0, 40);
   document.getElementById('journalBody').innerHTML = rows.length === 0
     ? '<tr><td colspan="7" class="empty-cell">Заданий пока нет. Отсканируйте отправления в шторке справа.</td></tr>'
     : rows.map(function(a) {
