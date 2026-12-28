@@ -116,7 +116,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   </div>
 </main>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -260,24 +260,26 @@ function printHist(id) {
 }
 function removeHist(id) {
   if (!confirm('Удалить извещение из списка?')) return;
-  hist = hist.filter(function(x) { return x.id !== id; });
+  const h = hist.find(function (x) { return x.id === id; });
+  if (h) h.deleted = true; /* tombstone — после слияния исчезнет у всех устройств */
   saveJSON(HIST_KEY, hist);
   renderHist();
 }
 function clearList() {
   if (!hist.length) { showToast('Список и так пуст'); return; }
   if (!confirm('Удалить все извещения из списка (' + hist.length + ')?')) return;
-  hist = [];
+  hist.forEach(function (x) { if (x && !x.deleted) x.deleted = true; }); /* tombstone */
   saveJSON(HIST_KEY, hist);
   renderHist();
 }
 function renderHist() {
   const el = document.getElementById('histList');
-  if (!hist.length) {
+  const list = hist.filter(function (x) { return x && !x.deleted; });
+  if (!list.length) {
     el.innerHTML = '<div class="empty-cell" style="padding:20px;">Список пуст. Заполните форму слева и нажмите «Добавить в список», затем «Печать» — напечатаются все извещения списка.</div>';
     return;
   }
-  el.innerHTML = hist.slice(0, 40).map(function(h) {
+  el.innerHTML = list.slice(0, 40).map(function(h) {
     return '<div class="hist-card"><div class="hc-main">'
       + '<div class="hc-track">' + (h.track ? escapeHtml(h.track) : 'без трека') + '</div>'
       + '<div class="hc-sub">' + escapeHtml(h.recipient || '—') + ' · ' + escapeHtml(h.type || '') + '</div>'
