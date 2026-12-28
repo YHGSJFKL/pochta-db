@@ -243,7 +243,7 @@ input:focus, textarea:focus {
     </div>
   </main>
 
-  <script src="pochta-db.js?v=20"></script>
+  <script src="pochta-db.js?v=21"></script>
 <script>
     function showToast(msg) {
       let t = document.getElementById('toast');
@@ -413,6 +413,7 @@ input:focus, textarea:focus {
               </div>`).join('')}
             <div class="product-actions" style="margin-top:10px;">
               <button class="mini-btn mini-btn-add" onclick="confirmBox('${b.id}')">Подтвердить</button>
+              <button class="mini-btn mini-btn-delete" onclick="deleteBox('${b.id}')">Удалить</button>
               <button class="mini-btn mini-btn-edit" onclick="acceptBoxId=null;renderBoxes()">Отмена</button>
             </div>
           </div>`;
@@ -422,6 +423,7 @@ input:focus, textarea:focus {
           <div class="product-meta">${b.items.map(i => i.name + ' — ' + i.qty + ' шт.').join('<br>')}<br>На сумму: ${total} ₽</div>
           <div class="product-actions">
             ${b.status !== 'accepted' ? `<button class="mini-btn mini-btn-add" onclick="openAcceptBox('${b.id}')">Принять товар</button>` : '<span style="color:#059669;font-weight:700;">Принята ✓</span>'}
+            <button class="mini-btn mini-btn-delete" onclick="deleteBox('${b.id}')">Удалить</button>
           </div>
         </div>`;
       }).join('');
@@ -431,6 +433,20 @@ input:focus, textarea:focus {
       acceptBoxId = id;
       renderBoxes();
       try { document.getElementById('boxes-list').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+    }
+
+    // Удаление коробки (tombstone — после слияния исчезнет у всех устройств)
+    function deleteBox(id) {
+      if (!confirm('Удалить эту коробку из списка?')) return;
+      const arr = getBoxes();
+      const b = arr.find(x => x.id === id);
+      if (!b) return;
+      b.deleted = true;
+      saveBoxes(arr);
+      boxes = arr;
+      if (acceptBoxId === id) acceptBoxId = null;
+      renderBoxes();
+      showToast('Коробка удалена');
     }
 
     // Подтверждение приёма: отмеченные позиции попадают в продажу
