@@ -157,7 +157,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -252,9 +252,8 @@ function updatePrice() {
 }
 function fillPubSelect() {
   const sel = document.getElementById('subPub');
-  const pubs = loadJSON(PUBS_KEY, []);
   sel.innerHTML = '<option value="">Выберите издание</option>';
-  pubs.forEach(function(p) {
+  loadJSON(PUBS_KEY, []).filter(function (p) { return p && !p.deleted; }).forEach(function (p) {
     const o = document.createElement('option');
     o.value = p.name; o.textContent = p.name + (typeof p.price === 'number' && p.price > 0 ? ' — ' + p.price + ' ₽' : '');
     sel.appendChild(o);
