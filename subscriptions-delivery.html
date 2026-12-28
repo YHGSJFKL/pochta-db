@@ -178,7 +178,7 @@ tbody tr:hover { background: #f9fafb; }
 </div>
 <div id="toast" class="toast"></div>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 const DELIVERIES_KEY = 'db_deliveries';
@@ -218,7 +218,9 @@ function normalizeCouriers(raw) {
   const arr = Array.isArray(raw) ? raw : [];
   return arr.map(function(c) {
     if (typeof c === 'string') return { name: c, zone: '' };
-    return { name: c.name || '', zone: c.zone || '' };
+    const out = { name: c.name || '', zone: c.zone || '' };
+    if (c && c.deleted === true) out.deleted = true; /* tombstone сохраняется до полной чистки */
+    return out;
   }).filter(function(c) { return c.name; });
 }
 function refreshData() {
@@ -234,7 +236,7 @@ function refreshData() {
     if (!r.id) r.id = 'D' + Date.now() + Math.floor(Math.random() * 1000);
     return r;
   });
-  couriers = normalizeCouriers(readJson(COURIERS_KEY, []));
+  couriers = normalizeCouriers(readJson(COURIERS_KEY, [])).filter(function (c) { return !c.deleted; });
   publications = readJson(PUBLICATIONS_KEY, null) || DEFAULT_PUBS.slice();
   subscribers = readJson(SUBSCRIBERS_KEY, []).map(function(s) {
     return { id: s.id || 'S' + Math.random().toString(36).slice(2, 10), fio: s.fio || s.name || '', addr: s.addr || s.address || '', pub: s.pub || '' };
@@ -430,8 +432,10 @@ function saveDelivery() {
 }
 function deleteDelivery(id) {
   if (!confirm('Удалить запись о доставке?')) return;
-  const fresh = readJson(DELIVERIES_KEY, []).filter(function(d) { return String(d.id) !== String(id); });
-  saveDeliveries(fresh);
+  const arr = readJson(DELIVERIES_KEY, []);
+  let hit = false;
+  arr.forEach(function (d) { if (String(d.id) === String(id)) { d.deleted = true; hit = true; } }); /* tombstone — не вернётся из облака */
+  if (hit) saveDeliveries(arr);
   renderDeliveries();
   fillStatusSelect();
   fillRecent();
@@ -566,8 +570,9 @@ function prepareDeleteCourier(name) {
 }
 function confirmDeleteCourier() {
   if (!deleteCourierTargetName) return;
-  const fresh = normalizeCouriers(readJson(COURIERS_KEY, [])).filter(function(c) { return c.name !== deleteCourierTargetName; });
-  saveCouriers(fresh);
+  const arr = readJson(COURIERS_KEY, []);
+  arr.forEach(function (c) { if (c && c.name === deleteCourierTargetName) c.deleted = true; }); /* tombstone — не вернётся из облака */
+  saveCouriers(arr);
   deleteCourierTargetName = null;
   document.getElementById('deleteCourierModal').style.display = 'none';
   closeCouriersPanel();
