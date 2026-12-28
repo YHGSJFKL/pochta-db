@@ -148,7 +148,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -211,7 +211,7 @@ function deliveryList() {
 function renderCouriers() {
   const sel = document.getElementById('courierFilter');
   const cur = sel.value;
-  couriers = loadJSON(COURIERS_KEY, []);
+  couriers = loadJSON(COURIERS_KEY, []).filter(function (c) { return c && c.name && !c.deleted; });
   sel.innerHTML = '<option value="">Все почтальоны</option>';
   couriers.forEach(function(c) {
     const o = document.createElement('option');
