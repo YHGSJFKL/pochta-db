@@ -152,7 +152,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=20"></script>
+<script src="pochta-db.js?v=21"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -355,6 +355,12 @@ function addScanTrack(g) {
     it.fromBranch = fromBranch;
     it.recipient = m.recipient;
     it.sender = m.sender;
+    /* полностью принятая форма убирается из шторки автоматически */
+    const formOf = pending.forms.find(function (f) { return !f.deleted && f.items.some(function (i) { return i.track === val; }); });
+    if (formOf && formOf.items.every(function (i) { return i.accepted; })) {
+      formOf.deleted = true;
+      showToast('Форма принята полностью — убрана из шторки');
+    }
   } else {
     pending.accepted.push({
       track: val, type: m.type, recipient: m.recipient, sender: m.sender,
@@ -371,9 +377,9 @@ function refocus() {
 function removeAccepted(track) {
   if (!confirm('Убрать отправление из регистрации?')) return;
   const p = pending.accepted.find(function(x) { return x.track === track; });
-  if (p) prevRegNum(p.type);
-  pending.accepted = pending.accepted.filter(function(x) { return x.track !== track; });
+  if (p) { p.deleted = true; prevRegNum(p.type); } /* tombstone — не вернётся из облака */
   pending.forms.forEach(function(f) {
+    if (f.deleted) return;
     const it = f.items.find(function(i) { return i.track === track && i.accepted; });
     if (it) { it.accepted = false; it.regNum = null; }
   });
@@ -383,8 +389,10 @@ function removeAccepted(track) {
 function removeForm(fid) {
   if (!confirm('Убрать форму из регистрации? Принятые отправления внутри формы также уберутся.')) return;
   const f = pending.forms.find(function(x) { return x.formId === fid; });
-  if (f) f.items.forEach(function(i) { if (i.accepted) prevRegNum(i.type); });
-  pending.forms = pending.forms.filter(function(x) { return x.formId !== fid; });
+  if (f) {
+    f.deleted = true; /* tombstone — форма не вернётся из облака */
+    f.items.forEach(function(i) { if (i.accepted) prevRegNum(i.type); });
+  }
   saveJSON(PENDING_KEY, pending);
   render();
 }
@@ -392,8 +400,9 @@ function iconHtml(type) {
   return '<div class="dc-icon ' + typeIcon(type) + '">' + iconSvg(typeIcon(type), 20) + '</div>';
 }
 function collectAccepted() {
-  const all = pending.accepted.slice();
+  const all = pending.accepted.filter(function (a) { return a && !a.deleted; }).slice();
   pending.forms.forEach(function(f) {
+    if (f.deleted) return;
     f.items.forEach(function(i) {
       if (i.accepted && !all.some(function(a) { return a.track === i.track; })) all.push(i);
     });
@@ -402,8 +411,9 @@ function collectAccepted() {
 }
 function render() {
   const allAccepted = collectAccepted();
-  document.getElementById('regCount').textContent = pending.forms.length + allAccepted.filter(function(a) {
-    return !pending.forms.some(function(f) { return f.items.some(function(i) { return i.track === a.track; }); });
+  const liveForms = pending.forms.filter(function (f) { return f && !f.deleted; });
+  document.getElementById('regCount').textContent = liveForms.length + allAccepted.filter(function(a) {
+    return !liveForms.some(function(f) { return f.items.some(function(i) { return i.track === a.track; }); });
   }).length;
   document.getElementById('accCount').textContent = allAccepted.length;
   document.getElementById('statLetters').textContent = allAccepted.filter(function(a) { return a.type !== 'Посылка'; }).length;
@@ -412,6 +422,7 @@ function render() {
 
   let html = '';
   pending.forms.forEach(function(f) {
+    if (f.deleted) return;
     const done = f.items.every(function(i) { return i.accepted; });
     html += '<div class="drawer-card form-card ' + (done ? 'ok' : '') + '">'
       + '<div class="dc-top"><div class="reg-num">&mdash;</div>'
@@ -439,6 +450,7 @@ function render() {
     html += '</div>';
   });
   pending.accepted.forEach(function(a) {
+    if (a.deleted) return;
     html += '<div class="drawer-card">'
       + '<div class="dc-top"><div class="reg-num">' + a.regNum + '</div>'
       + '<button class="dc-remove" onclick="removeAccepted(\'' + a.track + '\')">&times;</button></div>'
@@ -465,7 +477,7 @@ function render() {
 function finishRegistration() {
   const allAccepted = collectAccepted();
   if (allAccepted.length === 0) { showToast('Нет принятых отправлений'); return; }
-  const unfinished = pending.forms.filter(function(f) { return !f.items.every(function(i) { return i.accepted; }); }).length;
+  const unfinished = pending.forms.filter(function(f) { return f && !f.deleted && !f.items.every(function(i) { return i.accepted; }); }).length;
   const msg = 'Зарегистрировать и принять ' + allAccepted.length + ' отправлени' + (allAccepted.length === 1 ? 'е' : 'й')
     + (unfinished ? ' (осталось ' + unfinished + ' форм с непросканированными отправлениями)' : '') + '?';
   if (!confirm(msg)) return;
@@ -500,8 +512,13 @@ function finishRegistration() {
       }
     });
   });
+  /* очистка приёма через tombstone: пустое значение НЕ затирает облако,
+     а помеченные записи после слияния исчезают у всех устройств */
+  pending.forms.forEach(function(f) { f.deleted = true; });
+  pending.accepted.forEach(function(a) { a.deleted = true; });
   saveJSON(MASTER_KEY, master);
-  saveJSON(PENDING_KEY, { accepted: [], forms: [] });
+  saveJSON(PENDING_KEY, pending);
+  PDB.pushNow();
   loadData();
   showToast('Готово: отправления приняты в отделение');
 }
