@@ -184,7 +184,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=21"></script>
+<script src="pochta-db.js?v=22"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -236,7 +236,7 @@ function drawerCardHtml(item, opts) {
     + sub + '</div></div></div>';
 } 
 
-let db = loadJSON('rpo_master_db', []);
+let db = loadJSON('rpo_master_db', []).filter(function(r) { return r && !r.deleted; });
 function dkey(s) {
   if (!s) return '';
   const p = String(s).split('.');
@@ -310,7 +310,7 @@ function exportCsv() {
 render();
 setInterval(function() {
   const sm = JSON.stringify(loadJSON('rpo_master_db', []));
-  if (sm !== JSON.stringify(db)) { db = loadJSON('rpo_master_db', []); render(); }
+  if (sm !== JSON.stringify(db)) { db = loadJSON('rpo_master_db', []).filter(function(r) { return r && !r.deleted; }); render(); }
 }, 3000);
 
 </script>
