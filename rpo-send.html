@@ -146,7 +146,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 </div>
 <div id="toast" class="toast"></div>
 
-<script src="pochta-db.js?v=21"></script>
+<script src="pochta-db.js?v=22"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
@@ -223,22 +223,23 @@ function refocus() {
   inp.value = ''; inp.focus();
 }
 function removePending(track) {
-  pending = pending.filter(function(p) { return p.track !== track; });
+  pending.forEach(function(p) { if (p.track === track) p.deleted = true; }); /* tombstone — не вернётся из облака */
   saveJSON(PENDING_KEY, pending);
   render();
 }
 function addReady(track) { addScan(track); }
 function render() {
-  const sentToday = master.filter(function(r) { return r.status === 'in-transit' && r.dateSent === todayStr(); });
-  document.getElementById('sendCount').textContent = pending.length;
-  document.getElementById('statList').textContent = pending.length;
-  document.getElementById('statNew').textContent = master.filter(function(r) { return r.status === 'new'; }).length;
+  const pend = pending.filter(function(p) { return p && !p.deleted; });
+  const sentToday = master.filter(function(r) { return r && !r.deleted && r.status === 'in-transit' && r.dateSent === todayStr(); });
+  document.getElementById('sendCount').textContent = pend.length;
+  document.getElementById('statList').textContent = pend.length;
+  document.getElementById('statNew').textContent = master.filter(function(r) { return r && !r.deleted && r.status === 'new'; }).length;
   document.getElementById('statSent').textContent = sentToday.length;
 
   const list = document.getElementById('drawerList');
-  list.innerHTML = pending.length === 0
+  list.innerHTML = pend.length === 0
     ? '<div class="drawer-empty">Сканируйте трек отправления<br>или добавьте его из списка слева</div>'
-    : pending.map(function(p, idx) {
+    : pend.map(function(p, idx) {
         const m = findTrack(p.track) || {};
         return '<div class="drawer-card">'
           + '<div class="dc-top"><div class="reg-num">' + (idx + 1) + '</div>'
@@ -260,7 +261,7 @@ function render() {
           + '<span class="status-badge status-transit" style="margin-left:auto;">В пути</span></div>';
       }).join('');
 
-  const ready = master.filter(function(r) { return r.status === 'new'; }).slice(0, 30);
+  const ready = master.filter(function(r) { return r && !r.deleted && r.status === 'new'; }).slice(0, 30);
   document.getElementById('readyList').innerHTML = ready.length === 0
     ? '<div class="drawer-empty" style="border:none;">Новых отправлений нет. Оформите их в разделе «Создать РПО».</div>'
     : ready.map(function(r) {
@@ -272,24 +273,25 @@ function render() {
       }).join('');
 }
 function openSendAll() {
-  if (pending.length === 0) { showToast('Список отправки пуст'); return; }
+  const pend = pending.filter(function(p) { return p && !p.deleted; });
+  if (pend.length === 0) { showToast('Список отправки пуст'); return; }
   const forms = loadJSON(FORMS_KEY, []);
   const unified = {
     id: 'A' + Date.now(),
     unified: true,
     date: todayStr(),
     from: branchTitle(),
-    items: pending.map(function(p) {
+    items: pend.map(function(p) {
       const m = findTrack(p.track) || {};
       return { track: p.track, type: m.type || 'Письмо' };
     })
   };
   forms.push(unified);
-  pending.forEach(function(p) { p.formId = unified.id; });
+  pend.forEach(function(p) { p.formId = unified.id; });
   saveJSON(FORMS_KEY, forms);
   saveJSON(PENDING_KEY, pending);
   PDB.pushNow(); /* форма уходит в облако сразу */
-  document.getElementById('modalInfo').innerHTML = 'Будет отправлено отправлений: <b>' + pending.length
+  document.getElementById('modalInfo').innerHTML = 'Будет отправлено отправлений: <b>' + pend.length
     + '</b>. Напечатайте единую сопроводительную форму (сводка по типам + штрих-код), затем подтвердите отправку.';
   document.getElementById('printGrid').innerHTML =
     '<button class="btn btn-primary" onclick="printUnified(\'' + unified.id + '\')">Печать единой формы</button>';
@@ -376,7 +378,8 @@ function confirmSendAll() {
     }
   });
   saveJSON(MASTER_KEY, master);
-  saveJSON(PENDING_KEY, []);
+  pending.forEach(function(p) { p.deleted = true; }); /* tombstone вместо пустого списка — пустой не затирает облако */
+  saveJSON(PENDING_KEY, pending);
   PDB.pushNow(); /* отправка уходит в облако сразу, без ожидания debounce */
   closeSendAll();
   loadData();
