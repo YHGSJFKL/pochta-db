@@ -81,6 +81,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 </header>
 
 <main>
+  <div class="action-card" style="margin-bottom:20px;">
+    <div class="card-title">Поиск сотрудника</div>
+    <input id="search-all" placeholder="ФИО или должность — одной строкой" style="width:100%;padding:11px;font-size:1rem;" oninput="searchPeople()">
+    <div style="margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="resetSearch()">Сбросить</button></div>
+  </div>
   <div class="sal-grid" style="margin-bottom:20px;">
     <div class="action-card">
       <div class="card-title" id="formTitle">Новый сотрудник</div>
@@ -102,15 +107,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
         <button class="btn btn-primary btn-full" style="margin-top:16px;" onclick="saveNewPerson()">Добавить сотрудника</button>
       </div>
       <div class="card-subtitle" style="margin-top:22px;">Поиск сотрудника</div>
-      <div class="search-row">
-        <input id="search-surname" placeholder="Фамилия">
-        <input id="search-name" placeholder="Имя">
-        <input id="search-patronymic" placeholder="Отчество">
-      </div>
-      <div style="display:flex; gap:8px; margin-top:10px;">
-        <button class="btn btn-primary btn-sm" onclick="searchPeople()">Найти</button>
-        <button class="btn btn-secondary btn-sm" onclick="resetSearch()">Сбросить</button>
-      </div>
     </div>
     <div class="action-card">
       <div class="card-title">Сотрудники</div>
@@ -141,7 +137,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   </div>
 </div>
 
-<script src="pochta-db.js?v=21"></script>
+<script src="pochta-db.js?v=22"></script>
 <script>
 
 const STORAGE_KEY = 'db_salaries_people_v3';
@@ -195,23 +191,18 @@ function showToast(msg) {
   clearTimeout(t._h); t._h = setTimeout(function() { t.classList.remove('show'); }, 2400);
 }
 function searchPeople() {
-  const sur = document.getElementById('search-surname').value.trim().toLowerCase();
-  const nam = document.getElementById('search-name').value.trim().toLowerCase();
-  const pat = document.getElementById('search-patronymic').value.trim().toLowerCase();
-  if (!sur && !nam && !pat) { showToast('Заполните хотя бы одно поле для поиска'); return; }
+  const q = (document.getElementById('search-all').value || '').trim().toLowerCase();
+  if (!q) { currentFilteredIds = null; renderPeopleList(); return; }
+  const toks = q.split(/\s+/);
   currentFilteredIds = people.filter(function(p) {
-    const parts = (p.full_name || '').toLowerCase().split(/\s+/);
-    const f = parts[0] || '', n = parts[1] || '', o = parts[2] || '';
-    if (sur && !f.includes(sur)) return false;
-    if (nam && !n.includes(nam)) return false;
-    if (pat && !o.includes(pat)) return false;
-    return true;
+    if (!p || p.deleted) return false;
+    const hay = ((p.full_name || '') + ' ' + (p.workplace || '')).toLowerCase();
+    return toks.every(function(t) { return hay.indexOf(t) >= 0; });
   }).map(function(p) { return p.id; });
   renderPeopleList();
-  showToast('Найдено: ' + currentFilteredIds.length);
 }
 function resetSearch() {
-  ['search-surname', 'search-name', 'search-patronymic'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('search-all').value = '';
   currentFilteredIds = null;
   renderPeopleList();
 }
