@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ГИБДД — Почта ДБ</title>
+<style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-success { background: var(--success); color: #fff; } .btn-success:hover { background: #047857; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.mini-btn-add { background: var(--success); color: #fff; } .mini-btn-add:hover { background: #047857; }
+.mini-btn-print { background: #fff; color: var(--accent); border: 1px solid var(--accent); } .mini-btn-print:hover { background: #eff6ff; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; background: var(--panel); }
+th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: #f8fafc; color: var(--text); font-weight: 600; }
+tbody tr:hover { background: #f9fafb; }
+.status-badge { padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600; display: inline-block; }
+.status-transit { background: var(--warning); color: #fff; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.muted { color: var(--muted); }
+.empty-cell { text-align: center; padding: 32px; color: #9ca3af; }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; }
+/* --- вкладки --- */
+.tabs { display: flex; gap: 8px; margin-bottom: -1px; position: relative; z-index: 2; }
+.tab { padding: 12px 22px; border: 1px solid var(--border); border-bottom: none; border-radius: 10px 10px 0 0; background: #eef1f5; color: var(--muted); font-weight: 700; cursor: pointer; font-family: inherit; font-size: .98rem; transition: all .15s; }
+.tab:hover { background: #e5e9f0; color: var(--text); }
+.tab.active { background: var(--panel); color: var(--accent); border-bottom: 1px solid var(--panel); }
+.tab-body { display: none; }
+.tab-body.active { display: block; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+.track-row { display: flex; gap: 10px; align-items: stretch; }
+.track-row input { flex: 1; }
+.track-row .gen-btn { flex-shrink: 0; white-space: nowrap; }
+.g-item { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; display: flex; gap: 14px; align-items: flex-start; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+.g-num { font-size: 1.25rem; font-weight: 800; color: var(--text); min-width: 34px; text-align: center; }
+.g-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.g-icon svg { display: block; }
+.g-icon.letter { color: #3b82f6; background: #eff6ff; }
+.g-icon.banderol { color: #f59e0b; background: #fef3c7; }
+.g-icon.parcel { color: #f97316; background: #ffedd5; }
+.g-body { flex: 1; min-width: 0; }
+.g-track { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; font-size: .98rem; }
+.g-name { font-weight: 700; margin-top: 3px; }
+.g-sub { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+.g-type { font-size: .8rem; font-weight: 700; color: var(--accent); background: #eff6ff; border-radius: 12px; padding: 2px 10px; display: inline-block; margin-top: 5px; }
+.g-remove { background: var(--danger); color: #fff; border: none; padding: 6px 11px; border-radius: 6px; cursor: pointer; font-family: inherit; font-weight: 600; }
+.g-remove:hover { background: #dc2626; }
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal-overlay.open { display: flex; }
+.modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; }
+
+</style>
+</head>
+<body data-feature="gibdd">
+
+<header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">ГИБДД</div>
+  <div class="header-actions"></div>
+</header>
+<main>
+  <div class="tabs">
+    <button class="tab active" id="tab-create" onclick="showTab('create')">Создать РПО</button>
+    <button class="tab" id="tab-send" onclick="showTab('send')">Отправка РПО</button>
+    <button class="tab" id="tab-track" onclick="showTab('track')">Отслеживание</button>
+  </div>
+
+  <!-- ВКЛАДКА 1: СОЗДАТЬ РПО -->
+  <div class="tab-body active" id="body-create">
+    <div class="action-card">
+      <div class="card-title">Создание отправлений</div>
+      <div class="two-col">
+        <div>
+          <label>Тип отправления</label>
+          <select id="gType">
+            <option value="Письмо">Письмо</option>
+            <option value="Бандероль">Бандероль</option>
+            <option value="Посылка">Посылка</option>
+          </select>
+          <label>Трек-номер (13 цифр)</label>
+          <div class="track-row">
+            <input id="gTrack" maxlength="13" placeholder="13 цифр или пусто — сгенерируем" autocomplete="off">
+            <button class="mini-btn mini-btn-edit gen-btn" onclick="genTrack()">Сгенерировать</button>
+          </div>
+          <label>Получатель</label>
+          <input id="gRecipient" placeholder="ФИО получателя">
+          <label>Адрес получателя</label>
+          <input id="gAddress" placeholder="Адрес доставки">
+          <label>От кого (отправитель)</label>
+          <input id="gSender" list="senderList" placeholder="Например: ГИБДД — начните вводить, появятся подсказки">
+          <datalist id="senderList"></datalist>
+          <button class="btn btn-primary btn-full" style="margin-top:18px;" onclick="addToSend()">Добавить в список</button>
+        </div>
+        <div>
+          <div class="hint-box" style="margin-top:0;">
+            Заполните поля и нажмите «Добавить в список» — отправление уйдёт в раздел
+            «Отправка РПО». Трек-номер можно сгенерировать автоматически или ввести вручную
+            (сканером штрих-кода в поле трека). В поле «От кого» при вводе появляются
+            сохранённые названия отправителей — можно выбрать подсказку или вписать своё.
+          </div>
+          <div class="list-area" style="margin-top:14px;">
+            <div class="card-title" style="font-size:1rem; border:none; padding-bottom:8px;">Добавлено в список: <span id="gCount">0</span></div>
+            <div id="quickList" style="max-height:300px; overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ВКЛАДКА 2: ОТПРАВКА РПО -->
+  <div class="tab-body" id="body-send">
+    <div class="action-card">
+      <div class="card-title">Отправка РПО в отделение</div>
+      <div id="sendList"></div>
+      <div style="display:flex; gap:12px; margin-top:18px; flex-wrap:wrap;">
+        <button class="btn btn-success" onclick="openFinish()">Отправить в отделение</button>
+        <button class="btn btn-secondary" onclick="printGibddForm()">Печать формы и штрих-кодов</button>
+      </div>
+      <div class="hint-box">
+        После «Отправить в отделение» введите индекс отделения — весь список уйдёт туда:
+        в «Приёме входящей почты» появится сопроводительная форма, а сами отправления
+        будут ждать в статусе «В пути», пока их не отсканируют и не примут.
+      </div>
+    </div>
+    <div class="action-card" style="margin-top:16px;">
+      <div class="card-title">Отправлено сегодня</div>
+      <div id="sentList"></div>
+    </div>
+  </div>
+  <!-- ВКЛАДКА 3: ОТСЛЕЖИВАНИЕ -->
+  <div class="tab-body" id="body-track">
+    <div class="action-card">
+      <div class="card-title">Отслеживание отправления</div>
+      <p style="color:#6b7280;font-size:.9rem;margin:6px 0 12px;">Введите или отсканируйте трек отправления — покажем его текущий статус и отделение, где оно находится прямо сейчас.</p>
+      <div style="display:flex;gap:8px;">
+        <input id="trackInput" placeholder="Трек или код формы PDBALL-…" style="flex:1;padding:11px;font-size:1rem;" onkeydown="if(event.key==='Enter')trackSearch()">
+        <button class="btn btn-primary" onclick="trackSearch()">Проверить</button>
+      </div>
+      <div id="trackResult" style="margin-top:16px;"></div>
+    </div>
+  </div>
+</main>
+
+<div class="modal-overlay" id="finishModal">
+  <div class="modal">
+    <div class="card-title" style="border:none;">Отправить в отделение</div>
+    <p class="muted" style="font-size:.92rem;">Выберите отделение почты, куда отправить <b id="fmCount">0</b> отправлени(й). Введите индекс отделения — он проверяется по списку отделений.</p>
+    <label>Индекс отделения</label>
+    <input id="fmIndex" placeholder="Например 192611" inputmode="numeric" autocomplete="off">
+    <div class="muted" id="fmHint" style="margin-top:10px; font-size:.9rem; min-height:1.2em;"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeFinish()">Отмена</button>
+      <button class="btn btn-success" onclick="confirmFinish()">Отправить в отделение</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="pochta-db.js?v=27"></script>
+<script>
+
+const MASTER_KEY = 'rpo_master_db';
+const GIBDD_PENDING_KEY = 'rpo_gibdd_pending';
+const SENDERS_KEY = 'rpo_gibdd_senders';
+const FORMS_KEY = 'pdb_rpo_forms';
+
+function branchTitle() {
+  const info = PDB.branchInfo();
+  return (info && info.name ? info.name : 'отделение') + ' · ' + (PDB.branch() || '');
+}
+function loadJSON(key, def) { return PDB.load(key, def); }
+function saveJSON(key, val) { PDB.save(key, val); }
+function escapeHtml(s) {
+  return (s === null || s === undefined ? '' : String(s))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+function typeIcon(type) { return type === 'Посылка' ? 'parcel' : (type === 'Бандероль' ? 'banderol' : 'letter'); }
+function iconSvg(kind, size) {
+  size = size || 20;
+  var head = '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+  if (kind === 'parcel') return head + '<path d="M12 2.7l8 4.4v9.8l-8 4.4-8-4.4V7.1z"/><path d="M4 7.1l8 4.4 8-4.4"/><path d="M12 11.5V21"/></svg>';
+  if (kind === 'banderol') return head + '<rect x="4" y="6.5" width="16" height="12" rx="2"/><path d="M12 6.5v12"/><path d="M10 4.5h4v2h-4z"/></svg>';
+  return head + '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>';
+}
+/* Штрих-код: единый генератор Code 128 в pochta-db.js — компактный, контрастный, читаемый сканерами */
+function code39Svg(text, opts) { return PDB.barcodeSVG(text, opts); }
+function todayStr() { return new Date().toLocaleDateString('ru-RU'); }
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+function openPrintWindow() {
+  var f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(f);
+  var w = f.contentWindow;
+  var origPrint = w.print.bind(w);
+  w.print = function() { origPrint(); setTimeout(function(){ try { f.remove(); } catch(e){} }, 30000); };
+  return w;
+}
+
+let gList = [], sentLog = [], senders = [];
+
+/* --- вкладки --- */
+function showTab(t) {
+  document.getElementById('tab-create').classList.toggle('active', t === 'create');
+  document.getElementById('tab-send').classList.toggle('active', t === 'send');
+  document.getElementById('tab-track').classList.toggle('active', t === 'track');
+  document.getElementById('body-create').classList.toggle('active', t === 'create');
+  document.getElementById('body-send').classList.toggle('active', t === 'send');
+  document.getElementById('body-track').classList.toggle('active', t === 'track');
+  if (t === 'send') renderSend();
+  else if (t === 'track') setTimeout(function () { document.getElementById('trackInput').focus(); }, 50);
+  else document.getElementById('gRecipient').focus();
+}
+(function () {
+  if (location.hash === '#send') showTab('send');
+  else if (location.hash === '#track') showTab('track');
+  else document.getElementById('gRecipient').focus();
+})();
+
+/* ---------- Вкладка «Отслеживание» ---------- */
+function trackSearch() {
+  const t = (document.getElementById('trackInput').value || '').trim();
+  const area = document.getElementById('trackResult');
+  if (!t) { area.innerHTML = ''; return; }
+  let f = null;
+  const own = loadJSON(MASTER_KEY, []).filter(function (r) { return r && r.track === t && !r.deleted; });
+  if (own.length) f = { rec: own[own.length - 1], branch: branchTitle() };
+  if (!f) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        const m = /^br(\d+)_rpo_master_db$/.exec(k);
+        if (!m || m[1] === (PDB.branch() || '')) continue;
+        let arr = null;
+        try { arr = JSON.parse(localStorage.getItem(k)); } catch (e) {}
+        if (!Array.isArray(arr)) continue;
+        const hit = arr.filter(function (x) { return x && x.track === t && !x.deleted; });
+        if (hit.length) {
+          const b = (PDB.branches() || []).find(function (x) { return x && x.index === m[1]; });
+          f = { rec: hit[hit.length - 1], branch: b ? (b.name || ('ОПС ' + m[1])) : ('ОПС ' + m[1]) };
+          break;
+        }
+      }
+    } catch (e) {}
+  }
+  if (t !== trackSearch._lastInput) { trackSearch._lastInput = t; trackSearch._retries = 0; }
+  if (!f && typeof PDB.pullNow === 'function' && (trackSearch._retries || 0) < 2) {
+    /* отправление может лежать в облаке — подтягиваем и проверяем ещё раз (не более 2 попыток) */
+    trackSearch._retries = (trackSearch._retries || 0) + 1;
+    PDB.pullNow();
+    setTimeout(function () { trackSearch(); }, 700);
+    return;
+  }
+  trackSearch._retries = 0;
+  if (!f) {
+    const sent = loadJSON('rpo_gibdd_sent', []);
+    const sl = sent.filter(function (x) { return x && !x.deleted && x.track === t; }).pop();
+    if (sl) {
+      const b = (PDB.branches() || []).find(function (x) { return x && x.index === sl.dest; });
+      area.innerHTML = '<div class="action-card" style="margin-top:4px;">'
+        + '<div class="card-title">Отправление ' + escapeHtml(t) + '</div>'
+        + '<div style="color:#6b7280;">Создано в ГИБДД ' + escapeHtml(sl.date || '') + ' и передано в отделение: <b>' + escapeHtml(b ? (b.name || sl.dest) : (sl.dest || '—')) + '</b>.</div>'
+        + '<div style="margin-top:8px;color:#6b7280;">В базах отделений пока не найдено — дождитесь синхронизации и повторите проверку.</div></div>';
+      return;
+    }
+    area.innerHTML = '<div style="color:#6b7280;margin-top:10px;">Отправление с треком «' + escapeHtml(t) + '» не найдено ни в одном отделении.</div>';
+    return;
+  }
+  const r = f.rec;
+  const st = r.status || 'new';
+  const SC = {
+    'new': ['#e5e7eb', '#1a252f', 'Оформлено'],
+    'at-office': ['#3b82f6', '#fff', 'Принято в отделении'],
+    'in-transit': ['#f59e0b', '#fff', 'В пути'],
+    'delivery': ['#f97316', '#fff', 'В доставке'],
+    'delivered': ['#059669', '#fff', 'Доставлено'],
+    'returned': ['#ef4444', '#fff', 'Возврат'],
+    'archived': ['#9ca3af', '#fff', 'Архив']
+  };
+  const sc = SC[st] || SC['new'];
+  const rows = [
+    ['Тип', r.type || '—'],
+    ['Получатель', r.recipient || '—'],
+    ['Адрес', r.address || '—'],
+    ['Сейчас находится', f.branch],
+    ['Оформлено', r.date || '—'],
+    ['Отправлено', r.dateSent || '—'],
+    ['Принято', r.dateAccepted ? (r.dateAccepted + (r.regNum ? ' · рег. № ' + r.regNum : '')) : '—'],
+    ['Доставлено', r.dateDelivered || r.deliveredDate || '—']
+  ];
+  area.innerHTML = '<div class="action-card" style="margin-top:4px;">'
+    + '<div class="card-title">Отправление ' + escapeHtml(t) + '</div>'
+    + '<div style="margin-bottom:12px;"><span style="padding:5px 12px;border-radius:20px;font-size:.85rem;font-weight:700;display:inline-block;background:' + sc[0] + ';color:' + sc[1] + '">' + sc[2] + '</span></div>'
+    + rows.map(function (x) {
+        return '<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #e5e7eb;">'
+          + '<span style="color:#6b7280;">' + x[0] + '</span><b style="text-align:right;">' + escapeHtml(String(x[1] || '—')) + '</b></div>';
+      }).join('')
+    + '</div>';
+}
+
+function loadData() {
+  gList = loadJSON(GIBDD_PENDING_KEY, []);
+  sentLog = loadJSON('rpo_gibdd_sent', []).filter(function (r) { return !r.deleted; });
+  senders = loadJSON(SENDERS_KEY, []).filter(function (s) { return s && !s.deleted; });
+  render();
+}
+function saveList() { saveJSON(GIBDD_PENDING_KEY, gList); }
+
+function findTrackLocal(t) { return loadJSON(MASTER_KEY, []).find(function(r) { return r.track === t; }); }
+
+function genTrack() {
+  document.getElementById('gTrack').value = PDB.genCode();
+  document.getElementById('gRecipient').focus();
+}
+
+function rememberSender(name) {
+  if (!name) return;
+  if (senders.some(function (s) { return s.name === name; })) return;
+  senders.push({ name: name });
+  if (senders.length > 60) senders = senders.slice(-60);
+  saveJSON(SENDERS_KEY, senders);
+  renderDatalist();
+}
+function renderDatalist() {
+  document.getElementById('senderList').innerHTML = senders.map(function (s) {
+    return '<option value="' + escapeHtml(s.name) + '"></option>';
+  }).join('');
+}
+
+function addToSend() {
+  const track = (document.getElementById('gTrack').value || '').trim();
+  const type = document.getElementById('gType').value;
+  const recipient = document.getElementById('gRecipient').value.trim();
+  const address = document.getElementById('gAddress').value.trim();
+  const sender = document.getElementById('gSender').value.trim() || 'ГИБДД';
+  if (!/^\d{13}$/.test(track)) { showToast('Введите 13-значный трек-номер или нажмите «Сгенерировать»'); return; }
+  if (!recipient) { showToast('Введите получателя'); return; }
+  if (gList.some(function(p) { return p.track === track; })) { showToast('Отправление уже в списке'); return; }
+  const m = findTrackLocal(track);
+  if (m && m.status !== 'delivered' && m.status !== 'archived') { showToast('Такой трек уже есть в журнале этого отделения'); return; }
+  gList.push({ track: track, type: type, recipient: recipient, address: address, sender: sender });
+  saveList();
+  rememberSender(sender);
+  document.getElementById('gTrack').value = '';
+  document.getElementById('gRecipient').value = '';
+  document.getElementById('gAddress').value = '';
+  document.getElementById('gRecipient').focus();
+  render();
+}
+function removeG(track) {
+  gList = gList.filter(function(p) { return p.track !== track; });
+  saveList();
+  render();
+  renderSend();
+}
+function clearSentRender() {}
+function render() {
+  document.getElementById('gCount').textContent = gList.length;
+  document.getElementById('quickList').innerHTML = gList.length === 0
+    ? '<div class="muted" style="text-align:center; padding:20px;">Список пока пуст — заполните форму и добавьте первое отправление</div>'
+    : gList.map(function(p, idx) {
+        return '<div class="g-item" style="padding:8px 10px;">'
+          + '<div class="g-num" style="font-size:.95rem;">' + (idx + 1) + '</div>'
+          + '<div class="g-body"><div class="g-track" style="font-size:.9rem;">' + escapeHtml(p.track) + '</div>'
+          + '<div class="g-sub">' + escapeHtml(p.type) + (p.recipient ? ' · ' + escapeHtml(p.recipient) : '') + '</div></div>'
+          + '<button class="g-remove" onclick="removeG(\'' + p.track + '\')">&times;</button></div>';
+      }).join('');
+  renderDatalist();
+}
+function renderSend() {
+  document.getElementById('sendList').innerHTML = gList.length === 0
+    ? '<div class="empty-cell">Список на отправку пуст.<br>Добавьте отправления на вкладке «Создать РПО».</div>'
+    : gList.map(function(p, idx) {
+        return '<div class="g-item">'
+          + '<div class="g-num">' + (idx + 1) + '</div>'
+          + '<div class="g-icon ' + typeIcon(p.type) + '">' + iconSvg(typeIcon(p.type), 22) + '</div>'
+          + '<div class="g-body">'
+          + '<div class="g-track">' + escapeHtml(p.track) + '</div>'
+          + '<div class="g-name">' + escapeHtml(p.recipient || '—') + '</div>'
+          + (p.address ? '<div class="g-sub">' + escapeHtml(p.address) + '</div>' : '')
+          + (p.sender ? '<div class="g-sub">От кого: ' + escapeHtml(p.sender) + '</div>' : '')
+          + '<span class="g-type">' + escapeHtml(p.type) + '</span>'
+          + '</div>'
+          + '<button class="g-remove" onclick="removeG(\'' + p.track + '\')">Убрать</button>'
+          + '</div>';
+      }).join('');
+  const sent = sentLog.filter(function(r) { return r.date === todayStr(); }).slice().reverse();
+  document.getElementById('sentList').innerHTML = sent.length === 0
+    ? '<div class="empty-cell" style="border:none;">Сегодня ещё ничего не отправлялось</div>'
+    : sent.slice(0, 40).map(function(r) {
+        return '<div class="g-item" style="padding:10px;">'
+          + '<div class="g-icon ' + typeIcon(r.type) + '" style="width:32px;height:32px;">' + iconSvg(typeIcon(r.type), 16) + '</div>'
+          + '<div class="g-body"><div class="g-track" style="font-size:.9rem;">' + escapeHtml(r.track) + '</div>'
+          + '<div class="g-sub">отделение ' + escapeHtml(r.branchIdx || '—') + ' · ' + escapeHtml(r.time || '') + ' · ' + escapeHtml(r.recipient || '—') + '</div></div>'
+          + '<span class="status-badge status-transit">Отправлено</span>'
+          + '</div>';
+      }).join('');
+}
+
+let finishFormId = null;
+function openFinish() {
+  if (gList.length === 0) { showToast('Список отправки пуст'); return; }
+  document.getElementById('fmCount').textContent = gList.length;
+  document.getElementById('fmIndex').value = '';
+  document.getElementById('fmHint').textContent = '';
+  document.getElementById('finishModal').classList.add('open');
+  setTimeout(function(){ document.getElementById('fmIndex').focus(); }, 100);
+}
+function closeFinish() {
+  document.getElementById('finishModal').classList.remove('open');
+  finishFormId = null;
+}
+document.getElementById('fmIndex').addEventListener('input', function () {
+  const idx = this.value.trim();
+  const hint = document.getElementById('fmHint');
+  if (!idx) { hint.textContent = ''; return; }
+  const b = PDB.branches().find(function (x) { return x.index === idx; });
+  if (!b) { hint.textContent = 'Отделение с индексом ' + idx + ' не найдено'; return; }
+  hint.textContent = 'Найдено: ' + (b.name ? b.name + ' · ' : '') + b.index;
+});
+document.getElementById('fmIndex').addEventListener('keydown', function (e) { if (e.key === 'Enter') confirmFinish(); });
+
+function buildFormId() {
+  return 'A' + Date.now();
+}
+
+function printGibddForm() {
+  if (gList.length === 0) { showToast('Список отправки пуст — нечего печатать'); return; }
+  if (finishFormId === null) finishFormId = buildFormId();
+  const fid = finishFormId;
+  const w = openPrintWindow();
+  let rows = gList.map(function(p) {
+    return '<tr><td class="label">Трек</td><td><b class="mono">' + escapeHtml(p.track) + '</b>'
+      + '<div class="bc">' + code39Svg(p.track, { narrow: 2, height: 42 }) + '</div>'
+      + '<div><b>Кому:</b> ' + escapeHtml(p.recipient || '—')
+      + (p.address ? ', ' + escapeHtml(p.address) : '')
+      + ' · <b>От кого:</b> ' + escapeHtml(p.sender || 'ГИБДД')
+      + ' · <b>Тип:</b> ' + escapeHtml(p.type) + '</div></td></tr>';
+  }).join('');
+  w.document.write('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Сопроводительная форма ГИБДД</title><style>'
+    + '@page { size: A4 portrait; margin: 14mm; } body{font-family:Arial,sans-serif;margin:0;color:#111;}'
+    + 'h2{text-align:center;margin-bottom:4px;} .sub{text-align:center;color:#555;margin-bottom:20px;}'
+    + 'table{width:100%;border-collapse:collapse;} td{padding:12px;border:1px solid #999;font-size:14px;vertical-align:top;}'
+    + '.label{width:28%;font-weight:bold;background:#f3f4f6;} .mono{font-family:monospace;font-size:15px;}'
+    + '.bc{text-align:center;margin:8px 0;} .total{margin-top:12px;font-weight:bold;}'
+    + '</style></head><body>'
+    + '<h2>Сопроводительная форма ГИБДД</h2>'
+    + '<div class="sub">Отправитель: ГИБДД · отделение ' + escapeHtml(branchTitle()) + ' · ' + todayStr() + '</div>'
+    + rows
+    + '<div class="total">Итого отправлений: ' + gList.length + '</div>'
+    + '<div class="bc" style="margin-top:16px;"><div style="font-weight:bold;margin-bottom:6px;">Штрих-код формы (сканируется на приёме входящей почты)</div>'
+    + code39Svg('PDBALL-' + fid, { narrow: 2, height: 64 })
+    + '</div>'
+    + '</body></html>');
+  w.document.close();
+  w.print();
+}
+
+function confirmFinish() {
+  const idx = document.getElementById('fmIndex').value.trim();
+  if (!idx) { showToast('Введите индекс отделения'); return; }
+  const b = PDB.branches().find(function (x) { return x.index === idx; });
+  if (!b) { showToast('Отделение с индексом ' + idx + ' не найдено'); return; }
+  if (idx === (PDB.branch() || '')) { showToast('Это текущее отделение — отправления уже в его базе'); return; }
+  if (finishFormId === null) finishFormId = buildFormId();
+  const fid = finishFormId;
+  const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+  /* 1. Регистрируем единую форму ГИБДД в общем реестре */
+  const forms = loadJSON(FORMS_KEY, []);
+  if (!forms.some(function (f) { return String(f.id) === fid; })) {
+    forms.push({ id: fid, unified: true, gibdd: true, date: todayStr(), from: 'ГИБДД · ' + branchTitle(),
+      items: gList.map(function (p) { return { track: p.track, type: p.type }; }) });
+    saveJSON(FORMS_KEY, forms);
+  }
+
+  /* 2. Записи отправлений — в базу выбранного отделения, статус «В пути» */
+  const mk = 'br' + idx + '_' + MASTER_KEY;
+  let target = [];
+  try { target = JSON.parse(localStorage.getItem(mk) || '[]'); } catch (e) { target = []; }
+  if (!Array.isArray(target)) target = [];
+  gList.forEach(function (p) {
+    if (target.some(function (r) { return r.track === p.track; })) return;
+    target.unshift({
+      track: p.track, type: p.type, sender: p.sender || 'ГИБДД', senderAddr: '',
+      recipient: p.recipient || '', address: p.address || '', payment: '—', amount: '—',
+      status: 'in-transit', date: todayStr(), dateSent: todayStr(),
+      fromBranch: (PDB.branch() || ''), formId: fid, gibdd: true
+    });
+  });
+  PDB.saveForeign(mk, target);
+
+  /* 3. Сопроводительная форма — сразу в список приёмки выбранного отделения */
+  const pk = 'br' + idx + '_rpo_pending_accept';
+  let targetPending = null;
+  try { targetPending = JSON.parse(localStorage.getItem(pk) || 'null'); } catch (e) { targetPending = null; }
+  if (!targetPending || Array.isArray(targetPending) || typeof targetPending !== 'object') targetPending = { accepted: [], forms: [] };
+  targetPending.accepted = targetPending.accepted || [];
+  targetPending.forms = targetPending.forms || [];
+  if (!targetPending.forms.some(function (f) { return String(f.formId) === fid; })) {
+    targetPending.forms.push({
+      formId: fid, unified: true, gibdd: true, type: 'Единая форма', from: 'ГИБДД · ' + branchTitle(),
+      items: gList.map(function (p) { return { track: p.track, type: p.type, accepted: false, regNum: null }; })
+    });
+  }
+  PDB.saveForeign(pk, targetPending);
+
+  /* 4. Локальный лог отправки */
+  sentLog = loadJSON('rpo_gibdd_sent', []);
+  const count = gList.length;
+  gList.forEach(function (p) {
+    sentLog.unshift({ track: p.track, type: p.type, recipient: p.recipient || '', branchIdx: idx, date: todayStr(), time: nowTime });
+  });
+  saveJSON('rpo_gibdd_sent', sentLog);
+
+  gList = [];
+  saveList();
+  closeFinish();
+  finishFormId = null;
+  loadData();
+  renderSend();
+  showToast('Отправлено в отделение ' + idx + ': ' + count + ' отправлени' + (count === 1 ? 'е' : 'й'));
+}
+
+function trackEnter(e) {
+  if (e.key === 'Enter') {
+    const v = (document.getElementById('gTrack').value || '').trim();
+    if (!v) return;
+    if (!document.getElementById('gRecipient').value.trim()) {
+      showToast('Сначала заполните получателя — затем сканируйте трек');
+      return;
+    }
+    addToSend();
+  }
+}
+document.getElementById('gTrack').addEventListener('keydown', trackEnter);
+loadData();
+renderSend();
+setInterval(function() {
+  const sp = JSON.stringify(loadJSON(GIBDD_PENDING_KEY, []));
+  const ss = JSON.stringify(loadJSON('rpo_gibdd_sent', []));
+  if (sp !== JSON.stringify(gList) || ss !== JSON.stringify(sentLog)) loadData();
+}, 2500);
+</script>
+</body>
+</html>
