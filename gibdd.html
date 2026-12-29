@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ГИБДД — Почта ДБ</title>
@@ -195,7 +197,7 @@ tbody tr:hover { background: #f9fafb; }
 
 <div class="toast" id="toast"></div>
 
-<script src="pochta-db.js?v=26"></script>
+<script src="pochta-db.js?v=29"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
@@ -474,7 +476,7 @@ function printGibddForm() {
   const w = openPrintWindow();
   let rows = gList.map(function(p) {
     return '<tr><td class="label">Трек</td><td><b class="mono">' + escapeHtml(p.track) + '</b>'
-      + '<div class="bc">' + code39Svg(p.track, { narrow: 2, height: 42 }) + '</div>'
+      + '<div class="bc">' + code39Svg(p.track, { narrow: 1.6, height: 30, fontSize: 10 }) + '</div>'
       + '<div><b>Кому:</b> ' + escapeHtml(p.recipient || '—')
       + (p.address ? ', ' + escapeHtml(p.address) : '')
       + ' · <b>От кого:</b> ' + escapeHtml(p.sender || 'ГИБДД')
@@ -492,7 +494,7 @@ function printGibddForm() {
     + rows
     + '<div class="total">Итого отправлений: ' + gList.length + '</div>'
     + '<div class="bc" style="margin-top:16px;"><div style="font-weight:bold;margin-bottom:6px;">Штрих-код формы (сканируется на приёме входящей почты)</div>'
-    + code39Svg('PDBALL-' + fid, { narrow: 2, height: 64 })
+    + code39Svg('PDBALL-' + fid, { narrow: 1.6, height: 32, fontSize: 11 })
     + '</div>'
     + '</body></html>');
   w.document.close();
