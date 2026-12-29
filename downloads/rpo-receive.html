@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Приём входящей почты — Почта ДБ</title>
+<style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+main.with-drawer { padding-right: 392px; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input[type="checkbox"] { width: auto; padding: 0; transform: scale(1.15); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-success { background: var(--success); color: #fff; } .btn-success:hover { background: #047857; }
+.btn-delivery { background: var(--delivery); color: #fff; } .btn-delivery:hover { background: #d95308; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.mini-btn-add { background: var(--success); color: #fff; } .mini-btn-add:hover { background: #047857; }
+.mini-btn-print { background: #fff; color: var(--accent); border: 1px solid var(--accent); } .mini-btn-print:hover { background: #eff6ff; }
+.remove-btn { background: var(--danger); color: #fff; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-family: inherit; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; background: var(--panel); }
+th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: #f8fafc; color: var(--text); font-weight: 600; }
+tbody tr:hover { background: #f9fafb; }
+.action-cell button { border: none; background: none; cursor: pointer; padding: 6px; }
+.status-badge { padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600; display: inline-block; }
+.status-new { background: #fef3c7; color: #92400e; }
+.status-office { background: #e0f2fe; color: #075985; }
+.status-transit { background: var(--warning); color: #fff; }
+.status-delivery { background: var(--delivery); color: #fff; }
+.status-delivered { background: var(--success); color: #fff; }
+.status-returned { background: var(--danger); color: #fff; }
+.status-archived { background: #e5e7eb; color: #6b7280; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.card-subtitle { font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.empty-cell { text-align: center; padding: 32px; color: #9ca3af; }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; } 
+
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 376px; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -4px 0 16px rgba(0,0,0,0.08); display: flex; flex-direction: column; z-index: 50; }
+.drawer-header { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.drawer-title { font-weight: 700; font-size: 1.05rem; margin-bottom: 6px; }
+.drawer-counter { font-size: .92rem; color: var(--muted); }
+.drawer-counter b { color: var(--accent); font-size: 1.1rem; }
+.drawer-scan { margin-top: 10px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.drawer-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.drawer-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.drawer-card .dc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.drawer-card .reg-num { font-size: 1.3rem; font-weight: 800; color: var(--text); line-height: 1.15; }
+.drawer-card .dc-remove { background: none; border: none; color: var(--muted); font-size: 1.25rem; cursor: pointer; padding: 2px 6px; line-height: 1; }
+.drawer-card .dc-remove:hover { color: var(--danger); }
+.drawer-card .dc-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.dc-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dc-icon svg { display: block; }
+.dc-icon.letter { color: #3b82f6; background: #eff6ff; }
+.dc-icon.banderol { color: #f59e0b; background: #fef3c7; }
+.dc-icon.parcel { color: #f97316; background: #ffedd5; }
+.dc-icon.grey { color: #9ca3af; background: #f3f4f6; }
+.drawer-card .dc-track { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; font-weight: 600; }
+.drawer-card .dc-name { font-weight: 600; font-size: .95rem; margin-top: 2px; }
+.drawer-card .dc-sub { font-size: .82rem; color: var(--muted); margin-top: 2px; }
+.drawer-card.grey { background: #f3f4f6; border-style: dashed; }
+.drawer-card.grey .reg-num { color: #6b7280; }
+.drawer-footer { padding: 14px 16px; border-top: 1px solid var(--border); background: var(--panel); }
+.drawer-empty { text-align: center; color: #9ca3af; padding: 30px 10px; } 
+
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; } 
+
+.rc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 6px; }
+.rc-stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 14px; text-align: center; }
+.rc-stat .num { font-size: 1.6rem; font-weight: 800; color: var(--accent); }
+.rc-stat .lbl { font-size: .82rem; color: var(--muted); margin-top: 3px; }
+.today-list { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; }
+.today-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #fff; }
+.today-row .reg-num { font-weight: 800; min-width: 34px; }
+.today-row .trk { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; font-size: .9rem; }
+.today-row .sub { font-size: .8rem; color: var(--muted); }
+.today-row .dc-icon { width: 30px; height: 30px; }
+.form-card.ok { border-color: var(--success); background: #f0fdf4; }
+.fi-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px dashed var(--border); border-radius: 8px; margin-top: 7px; background: #fff; }
+.fi-row .dc-icon { width: 26px; height: 26px; }
+.fi-row .ftrack { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; font-size: .88rem; }
+.fi-row .fsub { font-size: .78rem; color: var(--muted); }
+.fi-row.acc { border-style: solid; border-color: var(--success); background: #f0fdf4; }
+.fi-row .fnum { margin-left: auto; font-weight: 800; color: var(--success); font-size: 1.05rem; white-space: nowrap; }
+
+</style>
+</head>
+<body data-feature="rpo-receive">
+<header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">Приём входящей почты</div>
+  <div class="header-actions"></div>
+</header>
+
+<main class="with-drawer">
+  <div class="action-card">
+    <div class="card-title">Приём входящей почты</div>
+    <div class="rc-stats">
+      <div class="rc-stat"><div class="num" id="statLetters">0</div><div class="lbl">Письм. и бандер.</div></div>
+      <div class="rc-stat"><div class="num" id="statParcels">0</div><div class="lbl">Посылки</div></div>
+      <div class="rc-stat"><div class="num" id="statTotal">0</div><div class="lbl">Всего в регистрации</div></div>
+    </div>
+    <div class="hint-box" style="margin-top:16px;"><b>Порядок приёма:</b> 1) отсканируйте штрих-код сопроводительной формы (PDBOUT&hellip; или единой PDBALL&hellip;) &mdash; появится карточка со значком типа; 2) отсканируйте трек каждого отправления внутри формы &mdash; оно подсветится зелёным и получит номер; когда все отправления формы приняты, форма подсвечивается зелёным.</div>
+    <div class="card-subtitle" style="margin-top:20px;">Принято за сегодня</div>
+    <div id="todayList" class="today-list"></div>
+  </div>
+</main>
+<div class="drawer">
+  <div class="drawer-header">
+    <div class="drawer-title">Регистрация</div>
+    <div class="drawer-counter">К регистрации: <b id="regCount">0</b> · из них отправлений: <b id="accCount">0</b></div>
+    <input id="drawerScan" class="drawer-scan" placeholder="Скан штрих-кода формы или трека, Enter" autocomplete="off">
+  </div>
+  <div class="drawer-list" id="drawerList"></div>
+  <div class="drawer-footer">
+    <button class="btn btn-success btn-full" onclick="finishRegistration()">Завершить регистрацию</button>
+  </div>
+</div>
+
+<script src="pochta-db.js?v=27"></script>
+<script>
+
+function loadJSON(key, def) { return PDB.load(key, def); }
+function saveJSON(key, val) { PDB.save(key, val); }
+function escapeHtml(s) {
+  return (s === null || s === undefined ? '' : String(s))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+function typeIcon(type) { return type === 'Посылка' ? 'parcel' : (type === 'Бандероль' ? 'banderol' : 'letter'); }
+function iconSvg(kind, size) {
+  size = size || 20;
+  var head = '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+  if (kind === 'parcel') return head + '<path d="M12 2.7l8 4.4v9.8l-8 4.4-8-4.4V7.1z"/><path d="M4 7.1l8 4.4 8-4.4"/><path d="M12 11.5V21"/></svg>';
+  if (kind === 'banderol') return head + '<rect x="4" y="6.5" width="16" height="12" rx="2"/><path d="M12 6.5v12"/><path d="M10 4.5h4v2h-4z"/></svg>';
+  return head + '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>';
+}
+/* Штрих-код: единый генератор Code 128 в pochta-db.js — компактный, контрастный, читаемый сканерами */
+function code39Svg(text, opts) { return PDB.barcodeSVG(text, opts); }
+function barcodeInto(el, text, opts) { el.innerHTML = code39Svg(text, opts); }
+function todayStr() { return new Date().toLocaleDateString('ru-RU'); }
+function fmtDate(d) { return d ? d.toLocaleDateString('ru-RU') : ''; }
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+function statusInfo(s) {
+  var M = {
+    'new': ['Оформлен', 'status-new'], 'at-office': ['В отделении', 'status-office'],
+    'in-transit': ['В пути', 'status-transit'], 'delivery': ['В доставке', 'status-delivery'],
+    'delivered': ['Доставлено', 'status-delivered'], 'returned': ['Возврат', 'status-returned'],
+    'archived': ['Архив', 'status-archived']
+  };
+  return M[s] || ['—', 'status-archived'];
+} 
+
+const MASTER_KEY = 'rpo_master_db';
+const PENDING_KEY = 'rpo_pending_accept';
+const COUNTERS_KEY = 'rpo_reg_counters';
+let master = [], pending = { accepted: [], forms: [] };
+
+function nextRegNum(type) {
+  const c = loadJSON(COUNTERS_KEY, { letter: 0, parcel: 0 });
+  if (type === 'Посылка') { c.parcel++; } else { c.letter++; }
+  saveJSON(COUNTERS_KEY, c);
+  return type === 'Посылка' ? c.parcel : c.letter;
+}
+function prevRegNum(type) {
+  const c = loadJSON(COUNTERS_KEY, { letter: 0, parcel: 0 });
+  if (type === 'Посылка') { c.parcel = Math.max(0, c.parcel - 1); } else { c.letter = Math.max(0, c.letter - 1); }
+  saveJSON(COUNTERS_KEY, c);
+}
+function findTrack(t) { return master.find(function(r) { return r.track === t; }); }
+/* Поиск отправления по всем отделениям этого браузера (данные всех отделений
+   синхронизируются облаком — чужие записи лежат в br<индекс>_rpo_master_db) */
+function findTrackGlobal(t) {
+  const curKey = 'br' + (PDB.branch() || '') + '_' + MASTER_KEY;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!/^br\d+_rpo_master_db$/.test(k)) continue;
+    let arr = null;
+    try { arr = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+    if (!Array.isArray(arr)) continue;
+    const rec = arr.find(function(x) { return x && x.track === t; });
+    if (rec) {
+      const mb = /^br(\d+)_/.exec(k);
+      return { rec: rec, storeKey: k, arr: arr, fromBranch: mb ? mb[1] : '', isCurrent: k === curKey };
+    }
+  }
+  return null;
+}
+/* Поиск сопроводительной формы: сначала общий реестр (pdb_rpo_forms),
+   затем старые локальные ключи всех отделений */
+function findFormById(fid, wantUnified) {
+  const g = loadJSON('pdb_rpo_forms', []);
+  const f = g.find(function(x) { return String(x.id) === fid && (!wantUnified || x.unified); });
+  if (f) return f;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!/^br\d+_rpo_send_forms$/.test(k)) continue;
+    let arr = null;
+    try { arr = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+    if (!Array.isArray(arr)) continue;
+    const f2 = arr.find(function(x) { return String(x.id) === fid && (!wantUnified || x.unified); });
+    if (f2) return f2;
+  }
+  return null;
+}
+function findFormItem(track) {
+  for (const f of pending.forms) {
+    const it = f.items.find(function(i) { return i.track === track && !i.accepted; });
+    if (it) return it;
+  }
+  return null;
+}
+/* Добавление единой формы в список приёма (отдельная функция — используется и после доскачивания из облака) */
+function acceptUnifiedForm(f) {
+  if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
+  const items = f.items.map(function(it) {
+    let m = findTrack(it.track);
+    if (!m) { const g = findTrackGlobal(it.track); if (g) m = g.rec; }
+    const item = { track: it.track, type: it.type || (m && m.type) || 'Письмо', accepted: false, regNum: null, recipient: (m && m.recipient) || '', sender: (m && m.sender) || '' };
+    const a = pending.accepted.find(function(x) { return x.track === it.track; });
+    if (m && m.status === 'at-office') {
+      item.accepted = true; item.regNum = a ? a.regNum : m.regNum; item.ord = 0;
+    } else if (a) {
+      item.accepted = true; item.regNum = a.regNum; item.ord = 0;
+    }
+    return item;
+  });
+  if (items.length && items.every(function(i) { return i.accepted; })) { showToast('Все отправления из формы уже в отделении'); return; }
+  pending.forms.push({ formId: f.id, unified: true, type: 'Единая форма', from: f.from || '', items: items });
+  saveJSON(PENDING_KEY, pending);
+  render(); refocus();
+}
+/* Добавление одиночной формы в список приёма */
+function acceptSingleForm(f) {
+  if (pending.forms.some(function(x) { return x.formId === f.id; })) { showToast('Форма уже в списке'); return; }
+  const m = findTrack(f.track);
+  if (m && m.status === 'at-office') { showToast('Отправление из этой формы уже в отделении'); return; }
+  const items = [{ track: f.track, type: f.type || (m ? m.type : 'Письмо'), accepted: false, regNum: null }];
+  const a0 = pending.accepted.find(function(x) { return x.track === f.track; });
+  if (a0) { items[0].accepted = true; items[0].regNum = a0.regNum; items[0].ord = 0; }
+  pending.forms.push({ formId: f.id, type: items[0].type, items: items });
+  saveJSON(PENDING_KEY, pending);
+  render(); refocus();
+}
+
+function addScan(raw) {
+  const val = (raw || '').trim().toUpperCase();
+  if (!val) return;
+  if (val.indexOf('PDBOUT-') === 0) {
+    const fid = val.slice(7);
+    const f = findFormById(fid, false);
+    if (!f) {
+      /* форма могла ещё не доехать из облака — доскачиваем и ищем снова */
+      PDB.pullNow().then(function () {
+        const f2 = findFormById(fid, false);
+        if (!f2) { showToast('Форма ' + val + ' не найдена в базе'); return; }
+        acceptSingleForm(f2);
+      });
+      return;
+    }
+    acceptSingleForm(f);
+    return;
+  }
+  if (val.indexOf('PDBALL-') === 0) {
+    const fid = val.slice(7);
+    const f = findFormById(fid, true);
+    if (!f) {
+      /* форма могла ещё не доехать из облака — доскачиваем и ищем снова */
+      PDB.pullNow().then(function () {
+        const f2 = findFormById(fid, true);
+        if (!f2) { showToast('Единая форма ' + val + ' не найдена в базе'); return; }
+        acceptUnifiedForm(f2);
+      });
+      return;
+    }
+    acceptUnifiedForm(f);
+    return;
+  }
+  if (pending.accepted.some(function(p) { return p.track === val; })) { showToast('Отправление уже в списке'); return; }
+  let m = findTrack(val);
+  let fromBranch = '';
+  if (!m) {
+    /* нет в этом отделении — ищем по всем отделениям (отправление из другой почты);
+       если не нашли сразу — доскачиваем из облака (отправление могли отправить секунду назад) */
+    let g = findTrackGlobal(val);
+    if (!g) {
+      PDB.pullNow().then(function () {
+        const g2 = findTrackGlobal(val);
+        if (!g2) { showToast('Трек ' + val + ' не найден в базе — оформите его в разделе «Создать РПО»'); return; }
+        addScanTrack(g2);
+      });
+      return;
+    }
+    addScanTrack(g);
+    return;
+  }
+  addScanTrack({ rec: m, fromBranch: '' });
+}
+/* Регистрация отправления в приёме (после успешного поиска) */
+function addScanTrack(g) {
+  const fromBranch = g.fromBranch || '';
+  const m = g.rec;
+  const val = m.track;
+  if (m.status === 'new') { showToast('Отправление ещё не отправлено (оформлено в исходящем отделении)'); return; }
+  if (m.status === 'at-office') { showToast(fromBranch ? 'Отправление уже принято в другом отделении' : 'Отправление уже находится в отделении'); return; }
+  if (m.status === 'delivered') { showToast('Отправление уже доставлено получателю'); return; }
+  if (m.status === 'returned') { showToast('Отправление возвращено отправителю'); return; }
+  if (m.status === 'archived') { showToast('Отправление в архиве'); return; }
+  if (m.status !== 'in-transit') { showToast('Отправление не в пути — принять нельзя'); return; }
+  const it = findFormItem(val);
+  if (it) {
+    it.accepted = true;
+    it.regNum = nextRegNum(it.type);
+    it.ord = Date.now();
+    it.fromBranch = fromBranch;
+    it.recipient = m.recipient;
+    it.sender = m.sender;
+    /* полностью принятая форма убирается из шторки автоматически */
+    const formOf = pending.forms.find(function (f) { return !f.deleted && f.items.some(function (i) { return i.track === val; }); });
+    if (formOf && formOf.items.every(function (i) { return i.accepted; })) {
+      formOf.deleted = true;
+      showToast('Форма принята полностью — убрана из шторки');
+    }
+  } else {
+    pending.accepted.push({
+      track: val, type: m.type, recipient: m.recipient, sender: m.sender,
+      regNum: nextRegNum(m.type), fromBranch: fromBranch
+    });
+  }
+  saveJSON(PENDING_KEY, pending);
+  render(); refocus();
+}
+function refocus() {
+  const inp = document.getElementById('drawerScan');
+  inp.value = ''; inp.focus();
+}
+function removeAccepted(track) {
+  if (!confirm('Убрать отправление из регистрации?')) return;
+  const p = pending.accepted.find(function(x) { return x.track === track; });
+  if (p) { p.deleted = true; prevRegNum(p.type); } /* tombstone — не вернётся из облака */
+  pending.forms.forEach(function(f) {
+    if (f.deleted) return;
+    const it = f.items.find(function(i) { return i.track === track && i.accepted; });
+    if (it) { it.accepted = false; it.regNum = null; }
+  });
+  saveJSON(PENDING_KEY, pending);
+  render();
+}
+function removeForm(fid) {
+  if (!confirm('Убрать форму из регистрации? Принятые отправления внутри формы также уберутся.')) return;
+  const f = pending.forms.find(function(x) { return x.formId === fid; });
+  if (f) {
+    f.deleted = true; /* tombstone — форма не вернётся из облака */
+    f.items.forEach(function(i) { if (i.accepted) prevRegNum(i.type); });
+  }
+  saveJSON(PENDING_KEY, pending);
+  render();
+}
+function iconHtml(type) {
+  return '<div class="dc-icon ' + typeIcon(type) + '">' + iconSvg(typeIcon(type), 20) + '</div>';
+}
+function collectAccepted() {
+  const all = pending.accepted.filter(function (a) { return a && !a.deleted; }).slice();
+  pending.forms.forEach(function(f) {
+    if (f.deleted) return;
+    f.items.forEach(function(i) {
+      if (i.accepted && !all.some(function(a) { return a.track === i.track; })) all.push(i);
+    });
+  });
+  return all;
+}
+function render() {
+  const allAccepted = collectAccepted();
+  const liveForms = pending.forms.filter(function (f) { return f && !f.deleted; });
+  document.getElementById('regCount').textContent = liveForms.length + allAccepted.filter(function(a) {
+    return !liveForms.some(function(f) { return f.items.some(function(i) { return i.track === a.track; }); });
+  }).length;
+  document.getElementById('accCount').textContent = allAccepted.length;
+  document.getElementById('statLetters').textContent = allAccepted.filter(function(a) { return a.type !== 'Посылка'; }).length;
+  document.getElementById('statParcels').textContent = allAccepted.filter(function(a) { return a.type === 'Посылка'; }).length;
+  document.getElementById('statTotal').textContent = allAccepted.length;
+
+  let html = '';
+  pending.forms.forEach(function(f) {
+    if (f.deleted) return;
+    const done = f.items.every(function(i) { return i.accepted; });
+    html += '<div class="drawer-card form-card ' + (done ? 'ok' : '') + '">'
+      + '<div class="dc-top"><div class="reg-num">&mdash;</div>'
+      + '<button class="dc-remove" onclick="removeForm(\'' + f.formId + '\')">&times;</button></div>'
+      + '<div class="dc-row">' + iconHtml(f.type) + '<div>'
+      + '<div class="dc-track">' + (f.unified ? 'PDBALL-' : 'PDBOUT-') + escapeHtml(f.formId) + '</div>'
+      + '<div class="dc-name">' + (f.unified ? (f.gibdd ? 'Сопроводительная форма ГИБДД' : 'Единая сопроводительная форма') : 'Сопроводительная форма') + '</div>'
+      + (f.from ? '<div class="dc-sub">Отправлено из: ' + escapeHtml(f.from) + '</div>' : '')
+      + '<div class="dc-sub">Отправлений внутри: ' + f.items.length + (done ? ' · все приняты' : '') + '</div>'
+      + '</div></div>';
+    const sorted = f.items.slice().sort(function(a, b) {
+      const A = a.accepted ? 0 : 1, B = b.accepted ? 0 : 1;
+      if (A !== B) return A - B;
+      if (A === 0) return (b.ord || 0) - (a.ord || 0);
+      return 0;
+    });
+    sorted.forEach(function(i) {
+      const m = findTrack(i.track) || { recipient: i.recipient || '', sender: i.sender || '' };
+      html += '<div class="fi-row ' + (i.accepted ? 'acc' : '') + '">'
+        + '<div class="dc-icon ' + typeIcon(i.type) + (i.accepted ? '' : ' grey') + '">' + iconSvg(typeIcon(i.type), 15) + '</div>'
+        + '<div><div class="ftrack">' + escapeHtml(i.track) + '</div>'
+        + '<div class="fsub">' + (i.accepted ? escapeHtml(m.recipient || '') : 'Ожидает сканирования трека') + '</div></div>'
+        + (i.accepted ? '<span class="fnum">№' + i.regNum + '</span>' : '') + '</div>';
+    });
+    html += '</div>';
+  });
+  pending.accepted.forEach(function(a) {
+    if (a.deleted) return;
+    html += '<div class="drawer-card">'
+      + '<div class="dc-top"><div class="reg-num">' + a.regNum + '</div>'
+      + '<button class="dc-remove" onclick="removeAccepted(\'' + a.track + '\')">&times;</button></div>'
+      + '<div class="dc-row">' + iconHtml(a.type) + '<div>'
+      + '<div class="dc-track">' + escapeHtml(a.track) + '</div>'
+      + '<div class="dc-name">' + escapeHtml(a.recipient || '—') + '</div>'
+      + (a.sender ? '<div class="dc-sub">От: ' + escapeHtml(a.sender) + '</div>' : '')
+      + '</div></div></div>';
+  });
+  document.getElementById('drawerList').innerHTML = html
+    || '<div class="drawer-empty">Сканируйте штрих-код формы<br>или трек отправления</div>';
+
+  const today = master.filter(function(r) { return r.status === 'at-office' && r.dateAccepted === todayStr(); });
+  const tl = document.getElementById('todayList');
+  tl.innerHTML = today.length === 0
+    ? '<div class="drawer-empty" style="border:none;">Сегодня отправления ещё не принимались</div>'
+    : today.slice(0, 30).map(function(r) {
+        return '<div class="today-row"><span class="reg-num">' + (r.regNum || '—') + '</span>'
+          + '<div class="dc-icon ' + typeIcon(r.type) + '">' + iconSvg(typeIcon(r.type), 18) + '</div>'
+          + '<div><div class="trk">' + escapeHtml(r.track) + '</div><div class="sub">' + escapeHtml(r.recipient || '—') + '</div></div>'
+          + '<span class="status-badge status-office" style="margin-left:auto;">Принято</span></div>';
+      }).join('');
+}
+function finishRegistration() {
+  const allAccepted = collectAccepted();
+  if (allAccepted.length === 0) { showToast('Нет принятых отправлений'); return; }
+  const unfinished = pending.forms.filter(function(f) { return f && !f.deleted && !f.items.every(function(i) { return i.accepted; }); }).length;
+  const msg = 'Зарегистрировать и принять ' + allAccepted.length + ' отправлени' + (allAccepted.length === 1 ? 'е' : 'й')
+    + (unfinished ? ' (осталось ' + unfinished + ' форм с непросканированными отправлениями)' : '') + '?';
+  if (!confirm(msg)) return;
+  allAccepted.forEach(function(p) {
+    if (p.fromBranch && p.fromBranch !== (PDB.branch() || '')) {
+      /* Перенос из другого отделения: удаляем запись из исходного (уходит в облако),
+         создаём её в этом отделении — из исходящего отделения отправление исчезает */
+      const g = findTrackGlobal(p.track);
+      if (g && !g.isCurrent) {
+        g.arr.forEach(function(x) { if (x && x.track === p.track) x.deleted = true; }); /* tombstone — не воскреснет в исходном отделении */
+        PDB.saveForeign(g.storeKey, g.arr);
+        const rec = Object.assign({}, g.rec);
+        rec.status = 'at-office';
+        rec.regNum = p.regNum;
+        rec.dateAccepted = todayStr();
+        master.push(rec);
+      }
+      return;
+    }
+    const m = findTrack(p.track);
+    if (m) {
+      m.status = 'at-office';
+      m.regNum = p.regNum;
+      m.dateAccepted = todayStr();
+    }
+  });
+  pending.forms.forEach(function(f) {
+    f.items.forEach(function(i) {
+      if (i.accepted) {
+        const m = findTrack(i.track);
+        if (m && !m.formId) m.formId = f.formId;
+      }
+    });
+  });
+  /* очистка приёма через tombstone: пустое значение НЕ затирает облако,
+     а помеченные записи после слияния исчезают у всех устройств */
+  pending.forms.forEach(function(f) { f.deleted = true; });
+  pending.accepted.forEach(function(a) { a.deleted = true; });
+  saveJSON(MASTER_KEY, master);
+  saveJSON(PENDING_KEY, pending);
+  PDB.pushNow();
+  loadData();
+  showToast('Готово: отправления приняты в отделение');
+}
+function loadData() {
+  master = loadJSON(MASTER_KEY, []);
+  const raw = loadJSON(PENDING_KEY, null);
+  if (Array.isArray(raw)) {
+    pending = {
+      accepted: raw.filter(function(p) { return p.regNum; }).map(function(p) {
+        return { track: p.track, type: p.type, recipient: p.recipient, sender: p.sender, regNum: p.regNum };
+      }),
+      forms: []
+    };
+  } else {
+    pending = raw || { accepted: [], forms: [] };
+    pending.accepted = pending.accepted || [];
+    pending.forms = pending.forms || [];
+  }
+  render();
+}
+document.getElementById('drawerScan').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') addScan(this.value);
+});
+document.getElementById('drawerScan').focus();
+loadData();
+setInterval(function() {
+  const sp = JSON.stringify(loadJSON(PENDING_KEY, null));
+  const sm = JSON.stringify(loadJSON(MASTER_KEY, []));
+  if (sp !== JSON.stringify(pending) || sm !== JSON.stringify(master)) loadData();
+}, 2500);
+
+</script>
+</body>
+</html>
