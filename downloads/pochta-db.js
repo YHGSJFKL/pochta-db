@@ -1025,6 +1025,13 @@ var PDB = (function () {
     function inject() {
       try {
         if (!holidayActive()) return;
+        /* гирлянда только на главной странице */
+        var isIndex = false;
+        try {
+          var pn = String(location.pathname || '');
+          isIndex = pn.charAt(pn.length - 1) === '/' || pn.indexOf('index.html') >= 0;
+        } catch (eP) { isIndex = true; }
+        if (!isIndex) return;
         if (document.getElementById('pdbHoliday')) return;
         var CSS = ''
           + '#pdbHoliday{position:fixed;top:0;left:0;right:0;height:40px;z-index:1900;pointer-events:none}'
