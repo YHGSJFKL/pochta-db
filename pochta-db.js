@@ -673,8 +673,8 @@ var PDB = (function () {
     codes.push(106); /* STOP */
     var bits = '';
     for (var c = 0; c < codes.length; c++) bits += (codes[c] === 106 ? C128_STOP : C128_CODES[codes[c]]);
-    var mod = opts.module || 2, height = opts.height || 46,
-        showText = opts.showText !== false, fontSize = opts.fontSize || 13, color = opts.color || '#000';
+    var mod = opts.module || (opts.narrow || 2), height = opts.height || 26,
+        showText = opts.showText !== false, fontSize = opts.fontSize || 11, color = opts.color || '#000';
     var x = 10, bars = [];
     var run = 1;
     for (var k = 1; k <= bits.length; k++) {
@@ -683,13 +683,17 @@ var PDB = (function () {
       x += run;
       run = 1;
     }
-    var width = x + 10;
-    var textH = showText ? fontSize + 6 : 0;
+    var inner = x + 10; /* полосы + тихая зона */
+    var textH = showText ? fontSize + 4 : 0;
+    var capH = opts.label === false ? 0 : 9;
+    var pad = 7, rx = 5; /* декоративная карточка: рамка и скругления */
+    var W = inner + pad * 2, H = pad + capH + height + textH + pad;
     var esc = data.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + (height + textH) + '" width="' + width + '" height="' + (height + textH) + '" style="max-width:100%;display:block;">';
-    svg += '<rect x="0" y="0" width="' + width + '" height="' + (height + textH) + '" fill="#fff"/>';
-    bars.forEach(function (b) { svg += '<rect x="' + b.x + '" y="0" width="' + b.w + '" height="' + height + '" fill="' + color + '"/>'; });
-    if (showText) svg += '<text x="' + (width / 2) + '" y="' + (height + fontSize + 2) + '" text-anchor="middle" font-family="monospace" font-size="' + fontSize + '" fill="' + color + '">' + esc + '</text>';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" style="max-width:100%;display:block;">'
+      + '<rect x="0.6" y="0.6" width="' + (W - 1.2) + '" height="' + (H - 1.2) + '" rx="' + rx + '" fill="#fff" stroke="#d8dfe6" stroke-width="1.2"/>';
+    if (capH) svg += '<text x="' + (W / 2) + '" y="' + (pad + 6.5) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="6" font-weight="700" letter-spacing="2.2" fill="#005bff" opacity=".85">ПОЧТА ДБ</text>';
+    bars.forEach(function (b) { svg += '<rect x="' + (b.x + pad) + '" y="' + (pad + capH) + '" width="' + b.w + '" height="' + height + '" fill="' + color + '"/>'; });
+    if (showText) svg += '<text x="' + (W / 2) + '" y="' + (pad + capH + height + fontSize + 1) + '" text-anchor="middle" font-family="monospace" font-size="' + fontSize + '" font-weight="700" letter-spacing="1.6" fill="#1a252f">' + esc + '</text>';
     return svg + '</svg>';
   }
 
@@ -744,7 +748,12 @@ var PDB = (function () {
   }
   function unreadFor(branchIdx) {
     var read = readIds();
-    return msgs().filter(function (m) { return m && !m.deleted && m.from !== branchIdx && (m.to === branchIdx || m.to === 'ALL') && read.indexOf(m.id) < 0; }).length;
+    var adm = branchIdx === '192000' || isAdminBranch();
+    return msgs().filter(function (m) {
+      if (!m || m.deleted || m.from === branchIdx) return false;
+      if (read.indexOf(m.id) >= 0) return false;
+      return m.to === branchIdx || m.to === 'ALL' || (adm && m.to === 'admin');
+    }).length;
   }
   function markSeen(ids) {
     if (!ids || !ids.length) return;
@@ -816,9 +825,10 @@ var PDB = (function () {
         + '.msg-input-row input:focus{outline:none;border-color:#005bff}'
         + '.msg-input-row button{padding:10px 14px;background:#005bff;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;font-family:inherit}'
         + '.msg-input-row button:hover{background:#0044cc}'
-        + '.msg-banner{position:fixed;top:14px;left:50%;margin-left:-240px;width:480px;max-width:92vw;background:#1a252f;color:#fff;padding:13px 20px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:2800;font-size:.95rem;opacity:0;transform:translateY(-12px);transition:opacity .35s,transform .35s;pointer-events:none}'
+        + '.msg-banner{position:fixed;top:16px;right:16px;width:340px;max-width:92vw;background:#fff;color:#1a252f;padding:14px 18px;border-radius:12px;border-left:4px solid #005bff;box-shadow:0 10px 32px rgba(0,0,0,.18);z-index:2800;font-size:.95rem;cursor:pointer;opacity:0;transform:translateY(-12px);transition:opacity .35s,transform .35s;pointer-events:auto}'
         + '.msg-banner.show{opacity:1;transform:translateY(0)}'
-        + '.msg-banner .mb-title{font-weight:700;margin-bottom:3px;font-size:.8rem;color:#8fb9ff;text-transform:uppercase;letter-spacing:.4px}'
+        + '.msg-banner .mb-title{font-weight:700;margin-bottom:4px;font-size:.78rem;color:#005bff;text-transform:uppercase;letter-spacing:.4px}'
+        + '.msg-banner .mb-text{line-height:1.4;word-break:break-word}'
         + '.msg-head select{padding:7px 9px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;font-size:.85rem;background:#fff;color:#1a252f;max-width:220px;margin:0 8px;font-weight:600}'
         + '.msg-del{position:absolute;top:4px;right:6px;background:none;border:none;color:rgba(255,255,255,.75);font-size:13px;cursor:pointer;padding:1px 4px;font-family:inherit;line-height:1}'
         + '.msg-bubble.them .msg-del{color:#9ca3af}'
@@ -881,6 +891,8 @@ var PDB = (function () {
         badge.className = 'msg-badge' + (n ? ' on' : '');
       }
       function pairFilter(m) {
+        var adm = (b === '192000') || isAdminBranch();
+        if (adm && currentChat === 'admin') return m.to === 'admin' && m.from !== b;
         if (currentChat === 'ALL') return m.to === 'ALL';
         return (m.from === b && m.to === currentChat) || (m.from === currentChat && m.to === b);
       }
@@ -892,11 +904,15 @@ var PDB = (function () {
         if (!arr.length) {
           log.innerHTML = '<div class="msg-empty">В этом чате сообщений нет.<br>Выберите адресата и напишите первым.</div>';
         } else {
+          var admAdmin = ((b === '192000') || isAdminBranch()) && currentChat === 'admin';
+          inp.disabled = !!admAdmin;
+          inp.placeholder = admAdmin ? 'Ответьте, выбрав отделение в списке выше' : 'Текст сообщения\u2026';
           var html = '';
           arr.forEach(function (m) {
             var me = m.from === b;
             var who = me ? 'Вы \u00b7 отделение ' + b
-              : (currentChat === 'ALL' ? 'Администрация \u00b7 всем' : (m.from === 'admin' ? 'Администрация' : 'Отделение ' + m.from));
+              : (admAdmin ? 'Отделение ' + m.from
+              : (currentChat === 'ALL' ? 'Администрация \u00b7 всем' : (m.from === 'admin' ? 'Администрация' : 'Отделение ' + m.from)));
             var del = me ? '<button class="msg-del" title="Удалить" data-id="' + esc(m.id) + '">&times;</button>' : '';
             html += '<div class="msg-bubble ' + (me ? 'me' : 'them') + '">'
               + del
@@ -928,6 +944,7 @@ var PDB = (function () {
       fab.addEventListener('click', toggle);
       panel.querySelector('.msg-close').addEventListener('click', function () { panel.classList.remove('open'); });
       function doSend() {
+        if (((b === '192000') || isAdminBranch()) && currentChat === 'admin') return;
         var t = inp.value.trim();
         if (!t) return;
         sendMsg(b, currentChat, t);
@@ -937,10 +954,44 @@ var PDB = (function () {
       sBtn.addEventListener('click', doSend);
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSend(); });
 
-      /* баннер новых сообщений убран: новые письма видны по счётчику на кнопке справа снизу */
+      /* баннер новых сообщений: окошко справа сверху — один раз на сообщение, само пропадает;
+         прочитанное (или открытое в чате) больше не показывается */
+      var bannerShown = {};
+      var bannerTimer = null;
+      var banner = null;
+      function showBanner(m) {
+        try {
+          if (!banner) {
+            banner = document.createElement('div');
+            banner.className = 'msg-banner';
+            banner.addEventListener('click', function () { if (!panel.classList.contains('open')) toggle(); hideBanner(); });
+            document.body.appendChild(banner);
+          }
+          var from = m.to === 'ALL' ? 'Администрация \u00b7 всем' : (m.from === 'admin' ? 'Администрация' : 'Отделение ' + m.from);
+          banner.innerHTML = '<div class="mb-title">Новое сообщение \u00b7 ' + esc(from) + '</div><div class="mb-text">' + esc(m.text.length > 140 ? m.text.slice(0, 140) + '\u2026' : m.text) + '</div>';
+          banner.classList.add('show');
+          if (bannerTimer) clearTimeout(bannerTimer);
+          bannerTimer = setTimeout(hideBanner, 5200);
+        } catch (eB) {}
+      }
+      function hideBanner() {
+        if (!banner) return;
+        banner.classList.remove('show');
+        if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+      }
       function poll() {
         updateBadge();
-        if (panel.classList.contains('open')) render();
+        if (panel.classList.contains('open')) { render(); hideBanner(); return; }
+        var cand = msgs().filter(function (m) {
+          return m && !m.deleted && m.from !== b
+            && (m.to === b || m.to === 'ALL' || ((b === '192000') || isAdminBranch()) && m.to === 'admin')
+            && readIds().indexOf(m.id) < 0 && !bannerShown[m.id];
+        });
+        if (cand.length) {
+          var m = cand[cand.length - 1];
+          bannerShown[m.id] = 1;
+          showBanner(m);
+        }
       }
       poll();
       setInterval(poll, 2500);
@@ -949,6 +1000,91 @@ var PDB = (function () {
     }
     tryStart();
     setInterval(tryStart, 1500);
+  })();
+
+  /* --- Новогоднее оформление: гирлянда сверху и еловая веточка с шариками-значками почты.
+     Показывается с 15 ноября по 28/29 февраля, на печати отключается --- */
+  function holidayActive() {
+    try {
+      var d = new Date(), m = d.getMonth();
+      if (m === 10) return d.getDate() >= 15;
+      if (m === 11 || m === 0 || m === 1) return true;
+    } catch (e) {}
+    return false;
+  }
+  (function holidayDecor() {
+    function inject() {
+      try {
+        if (!holidayActive()) return;
+        if (document.getElementById('pdbHoliday')) return;
+        var CSS = ''
+          + '#pdbHoliday{position:fixed;top:0;left:0;right:0;height:44px;z-index:1900;pointer-events:none}'
+          + '#pdbHoliday .hg-gar{display:block;width:100%;height:40px}'
+          + '#pdbHoliday .hg-branch{position:absolute;top:0;right:12px;width:200px;height:130px}'
+          + '#pdbHoliday .lamp{animation:hgBlink 2.8s ease-in-out infinite}'
+          + '@keyframes hgBlink{0%,100%{opacity:1}50%{opacity:.4}}'
+          + '#pdbHoliday .hg-ball{animation:hgSwing 4.2s ease-in-out infinite}'
+          + '@keyframes hgSwing{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}'
+          + '@media print{#pdbHoliday{display:none!important}}'
+          + '@media (prefers-reduced-motion:reduce){#pdbHoliday .lamp,#pdbHoliday .hg-ball{animation:none}}'
+          + '@media (max-width:720px){#pdbHoliday .hg-branch{width:132px;height:88px}}';
+        var st = document.createElement('style');
+        st.textContent = CSS;
+        document.head.appendChild(st);
+        /* гирлянда: провисающая нить + мигающие лампочки */
+        var colors = ['#005bff', '#f59e0b', '#ef4444', '#059669'];
+        var lamps = '';
+        var lampPos = [[60,14],[140,22],[220,15],[300,21],[380,16],[460,22],[540,15],[620,21],[700,16],[780,22],[860,15],[940,21],[1020,16],[1100,22],[1160,15]];
+        lampPos.forEach(function (p, ix) {
+          var c = colors[ix % 4];
+          lamps += '<g class="lamp" style="animation-delay:' + (ix * 0.22).toFixed(2) + 's">'
+            + '<line x1="' + p[0] + '" y1="' + (p[1] - 5) + '" x2="' + p[0] + '" y2="' + p[1] + '" stroke="#9ca3af" stroke-width="1.2"/>'
+            + '<circle cx="' + p[0] + '" cy="' + (p[1] + 4) + '" r="4.6" fill="' + c + '"/>'
+            + '<circle cx="' + (p[0] - 1.4) + '" cy="' + (p[1] + 2.6) + '" r="1.4" fill="#fff" opacity="0.85"/></g>';
+        });
+        var garland = '<svg class="hg-gar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 40" preserveAspectRatio="none">'
+          + '<path d="M0 3 Q150 26 300 9 Q450 27 600 8 Q750 27 900 10 Q1050 26 1200 4" fill="none" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round"/>'
+          + lamps + '</svg>';
+        /* веточка: ось из линий-иголок + синие шары со значками почты */
+        var nodes = [[198,8],[180,12],[162,18],[144,24],[127,31],[111,39],[97,47],[84,55],[73,63],[64,72],[57,82],[51,92]];
+        var needles = '';
+        nodes.forEach(function (p, n) {
+          var t = n / (nodes.length - 1);
+          var lu = 17 - t * 7, ld = 15 - t * 6;
+          needles += '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - lu).toFixed(1) + '" y2="' + (p[1] - (9 - t * 4)).toFixed(1) + '" stroke="#1e7a41" stroke-width="2" stroke-linecap="round"/>'
+            + '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - ld * 0.75).toFixed(1) + '" y2="' + (p[1] + (7 + t * 7)).toFixed(1) + '" stroke="#17633a" stroke-width="2" stroke-linecap="round"/>'
+            + '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - lu * 0.55).toFixed(1) + '" y2="' + (p[1] - (14 - t * 5)).toFixed(1) + '" stroke="#26914e" stroke-width="1.6" stroke-linecap="round"/>'
+            + '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - ld * 0.5).toFixed(1) + '" y2="' + (p[1] + (12 + t * 5)).toFixed(1) + '" stroke="#1c6b3a" stroke-width="1.6" stroke-linecap="round"/>';
+        });
+        var ball = function (cx, cy, r, icon) {
+          return '<g class="hg-ball"><line x1="' + cx + '" y1="' + (cy - r - 6) + '" x2="' + cx + '" y2="' + (cy - r) + '" stroke="#92400e" stroke-width="2"/>'
+            + '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#005bff"/>'
+            + '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#0044cc" stroke-width="1.6"/>'
+            + '<circle cx="' + (cx - r * 0.34) + '" cy="' + (cy - r * 0.38) + '" r="' + (r * 0.22).toFixed(1) + '" fill="#fff" opacity="0.55"/>'
+            + '<g transform="translate(' + cx + ',' + cy + ')">' + icon + '</g></g>';
+        };
+        var icLetter = '<g fill="none" stroke="#fff" stroke-width="1.5"><rect x="-5" y="-4.5" width="10" height="8.4" rx="1"/><path d="M-5 -4.2 0 0.4 5 -4.2"/></g>';
+        var icStamp = '<g fill="none" stroke="#fff" stroke-width="1.3"><rect x="-4.6" y="-5.4" width="9.2" height="10.8" rx="0.8" stroke-dasharray="2.4,1.6"/><path d="M-2.4 1.6 3.4 -3.2 M-2.4 -3.2 3.4 1.6" stroke-width="1.1"/></g>';
+        var icBox = '<g fill="none" stroke="#fff" stroke-width="1.4"><rect x="-4.6" y="-3.6" width="9.2" height="7.6" rx="0.8"/><path d="M-4.6 -0.6 H4.6 M0 -3.6 V-0.6"/></g>';
+        var branch = '<svg class="hg-branch" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 130">'
+          + '<path d="M202 6 C160 10 116 24 88 44 C70 58 58 74 52 96" fill="none" stroke="#14532d" stroke-width="3" stroke-linecap="round"/>'
+          + needles
+          + '<circle cx="168" cy="18" r="2" fill="#fff" opacity="0.9"/>'
+          + '<circle cx="122" cy="26" r="1.7" fill="#fff" opacity="0.8"/>'
+          + '<circle cx="96" cy="44" r="2.2" fill="#fff" opacity="0.85"/>'
+          + '<circle cx="70" cy="60" r="1.6" fill="#fff" opacity="0.75"/>'
+          + ball(150, 56, 15, icLetter)
+          + ball(112, 78, 13, icStamp)
+          + ball(80, 104, 14, icBox)
+          + '</svg>';
+        var box = document.createElement('div');
+        box.id = 'pdbHoliday';
+        box.innerHTML = garland + branch;
+        document.body.appendChild(box);
+      } catch (e) {}
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject);
+    else inject();
   })();
 
   /* Запись в чужое хранилище (ключ целиком, например br192300_rpo_master_db):
