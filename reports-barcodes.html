@@ -146,7 +146,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=22"></script>
+<script src="pochta-db.js?v=23"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -246,7 +246,7 @@ function render() {
     : items.map(function(i) {
         return '<div class="bc-item"><button class="bc-remove" onclick="removeItem(\'' + i.id + '\')">&times;</button>'
           + '<div class="bc-label">' + escapeHtml(i.label) + '</div>'
-          + code39Svg(i.text, { narrow: 1.6, height: 44, fontSize: 11 })
+          + code39Svg(i.text, { narrow: 1.6, height: 30, fontSize: 11 })
           + '</div>';
       }).join('');
 }
