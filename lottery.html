@@ -207,7 +207,7 @@ tbody tr:hover { background: #f9fafb; }
 </div>
 
 
-<script src="pochta-db.js?v=22"></script>
+<script src="pochta-db.js?v=23"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -386,7 +386,7 @@ function foundHtml(t) {
     + (t.nums ? '<div class="t-sub">Номера: ' + escapeHtml(t.nums) + '</div>' : '')
     + '<div class="t-sub">Добавлен: ' + escapeHtml(t.dateReg || '') + '</div>'
     + '<div style="margin-top:6px;">' + st + '</div></div>'
-    + '<div style="text-align:center;">' + code39Svg(t.bc, { narrow: 2, height: 40 }) + '</div>'
+    + '<div style="text-align:center;">' + code39Svg(t.bc, { narrow: 2, height: 28 }) + '</div>'
     + '</div>';
 }
 function winsHtml(t) {
@@ -520,7 +520,7 @@ function ticketCard(t, title) {
   return '<div class="lt-ticket"><div class="lt-top"><span>' + escapeHtml(title || 'Билет выигрышной лотереи') + '</span><span>ПОЧТА ДБ</span></div>'
     + '<div class="lt-num">№ ' + escapeHtml(t.bc) + '</div>'
     + (t.nums ? '<div class="lt-nums">Номера: ' + escapeHtml(t.nums) + '</div>' : '')
-    + '<div class="lt-bc">' + code39Svg(t.bc, { narrow: 2, height: 46 }) + '</div>'
+    + '<div class="lt-bc">' + code39Svg(t.bc, { narrow: 2, height: 30 }) + '</div>'
     + '<div class="lt-foot"><span>Добавлен: ' + escapeHtml(t.dateReg || '') + '</span><span>Билет действителен на один тираж</span></div>'
     + '</div>';
 }
