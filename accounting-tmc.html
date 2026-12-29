@@ -243,7 +243,7 @@ input:focus, textarea:focus {
     </div>
   </main>
 
-  <script src="pochta-db.js?v=21"></script>
+  <script src="pochta-db.js?v=22"></script>
 <script>
     function showToast(msg) {
       let t = document.getElementById('toast');
@@ -304,7 +304,7 @@ input:focus, textarea:focus {
       const container = document.getElementById('products-list');
       container.innerHTML = '';
       products.forEach((p, idx) => {
-        if (p.deleted || p.qty <= 0) return; // Скрываем удалённые и товары с нулевым количеством
+        if (p.deleted || p.qty <= 0 || p.inBox) return; // Скрываем удалённые, товары в коробках и с нулевым количеством
         const card = document.createElement('div');
         card.className = 'product-card';
         card.innerHTML = `
@@ -335,12 +335,18 @@ input:focus, textarea:focus {
       }
 
       const d = getDraft();
-      const ex = d.items.find(i => i.barcode === barcode);
-      if (ex) {
-        ex.qty += qty;
+      const fresh = getProducts();
+      const ex = fresh.find(x => x.barcode === barcode && !x.deleted);
+      if (ex && ex.qty > 0) {
+        ex.inBox = true; /* товар целиком уходит в коробку — из списков исчезает */
+        d.items.push({ name: ex.name, barcode, qty: ex.qty, price: ex.price });
       } else {
+        if (ex) { ex.inBox = true; }
+        else { fresh.push({ name, barcode, qty: qty, price: price, inBox: true }); }
         d.items.push({ name, barcode, qty, price });
       }
+      saveProducts(fresh);
+      products = fresh;
       saveDraft(d);
 
       document.getElementById('new-product-name').value = '';
@@ -353,9 +359,17 @@ input:focus, textarea:focus {
 
     function removeDraftItem(i) {
       const d = getDraft();
+      const it = d.items[i];
+      if (it) {
+        const fresh = getProducts();
+        const p = fresh.find(x => x.barcode === it.barcode && !x.deleted);
+        if (p) p.inBox = false; /* товар вернулся из коробки в списки */
+        saveProducts(fresh);
+        products = fresh;
+      }
       d.items.splice(i, 1);
       saveDraft(d);
-      renderDraft();
+      renderProductsList();
     }
 
     function renderDraft() {
@@ -377,18 +391,48 @@ input:focus, textarea:focus {
     function sendBox() {
       const d = getDraft();
       if (!d.items.length) { alert('Коробка пуста — добавьте товары'); return; }
-      boxes = getBoxes();
-      boxes.push({
+      const sel = document.getElementById('sendBoxBranchSel');
+      const brs = (PDB.branches() || []).filter(b => b && !b.deleted && b.index !== PDB.branch());
+      sel.innerHTML = brs.length
+        ? brs.map(b => '<option value="' + b.index + '">' + (b.name || ('ОПС ' + b.index)) + ' · ' + b.index + '</option>').join('')
+        : '<option value="">— отделений нет —</option>';
+      const total = d.items.reduce((s, i) => s + i.qty * i.price, 0);
+      document.getElementById('sendBoxInfo').innerHTML = 'Позиций: <b>' + d.items.length + '</b> · На сумму: <b>' + total + ' ₽</b>';
+      document.getElementById('sendBoxModal').style.display = 'flex';
+    }
+    function closeSendBoxModal() {
+      document.getElementById('sendBoxModal').style.display = 'none';
+    }
+    function doSendBox() {
+      const d = getDraft();
+      const dest = document.getElementById('sendBoxBranchSel').value;
+      if (!d.items.length) { closeSendBoxModal(); return; }
+      if (!dest) { showToast('Выберите отделение-получателя'); return; }
+      const box = {
         id: 'BOX' + Date.now(),
         date: new Date().toLocaleString('ru-RU'),
         items: d.items,
-        status: 'sent'
-      });
+        status: 'sent',
+        toBranch: dest,
+        fromBranch: PDB.branch()
+      };
+      boxes = getBoxes();
+      boxes.push(box);
       saveBoxes(boxes);
+      try {
+        const key = 'br' + dest + '_db_tmc_incoming_v1';
+        let destArr = [];
+        try { destArr = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
+        if (!Array.isArray(destArr)) destArr = [];
+        destArr.push(box);
+        PDB.saveForeign(key, destArr);
+      } catch (e) {}
       saveDraft({ items: [] });
-      renderDraft();
-      renderBoxes();
-      showToast('Коробка отправлена');
+      closeSendBoxModal();
+      products = getProducts();
+      renderProductsList();
+      PDB.pushNow(); /* коробка уходит в облако сразу */
+      showToast('Коробка отправлена в ОПС ' + dest);
     }
 
     function renderBoxes() {
@@ -441,6 +485,16 @@ input:focus, textarea:focus {
       const arr = getBoxes();
       const b = arr.find(x => x.id === id);
       if (!b) return;
+      if (b.status !== 'accepted' && (!b.fromBranch || b.fromBranch === (PDB.branch() || ''))) {
+        /* своя коробка: товары возвращаются в списки */
+        const fresh = getProducts();
+        (b.items || []).forEach(it => {
+          const p = fresh.find(x => x.barcode === it.barcode && !x.deleted);
+          if (p) p.inBox = false;
+        });
+        saveProducts(fresh);
+        products = fresh;
+      }
       b.deleted = true;
       saveBoxes(arr);
       boxes = arr;
