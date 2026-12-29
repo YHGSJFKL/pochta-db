@@ -152,7 +152,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=21"></script>
+<script src="pochta-db.js?v=22"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -487,8 +487,8 @@ function finishRegistration() {
          создаём её в этом отделении — из исходящего отделения отправление исчезает */
       const g = findTrackGlobal(p.track);
       if (g && !g.isCurrent) {
-        const rest = g.arr.filter(function(x) { return x.track !== p.track; });
-        PDB.saveForeign(g.storeKey, rest);
+        g.arr.forEach(function(x) { if (x && x.track === p.track) x.deleted = true; }); /* tombstone — не воскреснет в исходном отделении */
+        PDB.saveForeign(g.storeKey, g.arr);
         const rec = Object.assign({}, g.rec);
         rec.status = 'at-office';
         rec.regNum = p.regNum;
