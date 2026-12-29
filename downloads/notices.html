@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Извещения — Почта ДБ</title>
+<style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.mini-btn-print { background: #fff; color: var(--accent); border: 1px solid var(--accent); } .mini-btn-print:hover { background: #eff6ff; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.muted { color: var(--muted); }
+.empty-cell { text-align: center; padding: 32px; color: #9ca3af; }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; }
+
+.not-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .not-grid { grid-template-columns: 1fr; } }
+.found-hint { margin-top: 8px; font-size: .88rem; }
+.found-hint.ok { color: var(--success); font-weight: 600; }
+.found-hint.miss { color: var(--muted); }
+.hist-list { display: flex; flex-direction: column; gap: 10px; max-height: 520px; overflow-y: auto; }
+.hist-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fff; display: flex; gap: 10px; align-items: flex-start; }
+.hist-card .hc-main { flex: 1; }
+.hist-card .hc-track { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; font-size: .92rem; }
+.hist-card .hc-sub { font-size: .85rem; color: var(--muted); margin-top: 3px; }
+.hist-card .hc-btns { display: flex; flex-direction: column; gap: 6px; }
+.list-actions { display: flex; gap: 10px; margin-top: 12px; }
+
+</style>
+</head>
+<body data-feature="notices">
+<header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">Извещения</div>
+  <div class="header-actions"></div>
+</header>
+
+
+<main>
+  <div class="not-grid" style="margin-bottom:20px;">
+    <div class="action-card">
+      <div class="card-title">Новое извещение</div>
+      <label>Трек-номер отправления</label>
+      <input id="nTrack" class="mono" placeholder="13 цифр трека" autocomplete="off" autofocus>
+      <div id="fillHint" class="found-hint miss"></div>
+      <label>Получатель (ФИО)</label>
+      <input id="nName" placeholder="ФИО получателя">
+      <label>Адрес получателя</label>
+      <input id="nAddr" placeholder="Адрес получателя">
+      <div class="not-grid" style="gap:12px;">
+        <div><label>Тип отправления</label>
+          <select id="nType">
+            <option>Письмо</option>
+            <option>Бандероль</option>
+            <option>Посылка</option>
+          </select>
+        </div>
+        <div><label>Дата поступления</label>
+          <input id="nDate" type="date">
+        </div>
+      </div>
+      <label>Примечание</label>
+      <input id="nNote" placeholder="Примечание">
+      <div class="modal-actions" style="margin-top:20px;">
+        <button class="btn btn-primary" onclick="addToList()">Добавить в список</button>
+        <button class="btn btn-secondary" onclick="clearForm()">Очистить</button>
+      </div>
+      <div class="hint-box">Введите трек-номер &mdash; данные получателя, адрес и тип подтянутся из базы автоматически. Дата хранения рассчитывается как «дата поступления + 15 дней». Кнопка «Печать» справа печатает все извещения из списка (6 на лист A4).</div>
+    </div>
+    <div class="action-card">
+      <div class="card-title">Список извещений</div>
+      <div id="histList" class="hist-list"></div>
+      <div class="list-actions">
+        <button class="btn btn-primary" style="flex:1;" onclick="printList()">Печать</button>
+        <button class="btn btn-danger btn-sm" onclick="clearList()">Очистить список</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="pochta-db.js?v=27"></script>
+<script>
+
+function loadJSON(key, def) { return PDB.load(key, def); }
+function saveJSON(key, val) { PDB.save(key, val); }
+function escapeHtml(s) {
+  return (s === null || s === undefined ? '' : String(s))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+function todayStr() { return new Date().toLocaleDateString('ru-RU'); }
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+function openPrintWindow() {
+  var f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(f);
+  var w = f.contentWindow;
+  var origPrint = w.print.bind(w);
+  w.print = function() { origPrint(); setTimeout(function(){ try { f.remove(); } catch(e){} }, 30000); };
+  return w;
+}
+function printHtml(title, html) {
+  var w = openPrintWindow();
+  w.document.open();
+  w.document.write('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title>'
+    + '<style>@page { size: A4 portrait; margin: 10mm; } body { font-family: system-ui, -apple-system, Arial, sans-serif; margin: 0; color: #111; }</style>'
+    + '</head><body>' + html + '</body></html>');
+  w.document.close();
+  setTimeout(function(){ try { w.print(); } catch(e){} }, 150);
+}
+
+/* Штрих-код: единый генератор Code 128 в pochta-db.js — компактный, контрастный, читаемый сканерами */
+function code39Svg(text, opts) { return PDB.barcodeSVG(text, opts); }
+
+const HIST_KEY = 'db_notifications';
+let master = [], hist = [];
+
+function addDays(dateStr, days) {
+  const parts = (dateStr || todayStr()).split('.');
+  const d = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+  d.setDate(d.getDate() + days);
+  return d.toLocaleDateString('ru-RU');
+}
+function fillByTrack(track) {
+  const m = master.find(function(r) { return r.track === track; });
+  const hint = document.getElementById('fillHint');
+  if (!m) {
+    hint.textContent = 'В базе данных трек не найден — заполните поля вручную';
+    hint.className = 'found-hint miss';
+    return;
+  }
+  document.getElementById('nName').value = m.recipient || '';
+  document.getElementById('nAddr').value = m.address || '';
+  document.getElementById('nType').value = m.type || 'Письмо';
+  const din = m.dateAccepted || todayStr();
+  document.getElementById('nDate').value = isoOf(din);
+  hint.textContent = 'Данные найдены в базе: получатель, адрес и тип подтянуты';
+  hint.className = 'found-hint ok';
+  document.getElementById('nNote').value = 'Отправление хранится до ' + addDays(din, 15);
+}
+function isoOf(ru) {
+  const p = (ru || todayStr()).split('.');
+  return p[2] + '-' + p[1] + '-' + p[0];
+}
+function ruOf(iso) {
+  if (!iso) return todayStr();
+  const p = iso.split('-');
+  return p[2] + '.' + p[1] + '.' + p[0];
+}
+function collect() {
+  return {
+    track: document.getElementById('nTrack').value.trim(),
+    recipient: document.getElementById('nName').value.trim(),
+    address: document.getElementById('nAddr').value.trim(),
+    type: document.getElementById('nType').value,
+    dateIn: ruOf(document.getElementById('nDate').value),
+    note: document.getElementById('nNote').value.trim() || ('Отправление хранится до ' + addDays(document.getElementById('nDate').value, 15))
+  };
+}
+function noticeHtml(a) {
+  return '<div class="notice">'
+    + '<div class="n-head"><span>ПОЧТА ДБ · ОТДЕЛЕНИЕ 192611</span><span>ИЗВЕЩЕНИЕ</span></div>'
+    + '<div class="n-row"><span>Кому:</span><b>' + (a ? escapeHtml(a.recipient || '—') : '&nbsp;') + '</b></div>'
+    + '<div class="n-row"><span>Адрес:</span><b>' + (a ? escapeHtml(a.address || '—') : '&nbsp;') + '</b></div>'
+    + '<div class="n-row"><span>Отправление:</span><b>' + (a ? escapeHtml((a.type || '—') + (a.track ? ', трек ' + a.track : '')) : '&nbsp;') + '</b></div>'
+    + '<div class="n-row"><span>Поступило:</span><b>' + (a ? escapeHtml(a.dateIn || '') : '&nbsp;') + '</b></div>'
+    + (a && a.track ? '<div class="n-bcode">' + code39Svg(a.track, { narrow: 1, height: 26, fontSize: 11, showText: true }) + '</div>' : '')
+    + '<div class="n-note">' + (a ? escapeHtml(a.note || '') : '&nbsp;') + '</div>'
+    + '<div class="n-sign"><span>Вручил (оператор): ______________</span><span>Получил (подпись): ______________</span></div>'
+    + '</div>';
+}
+function printSheet(items) {
+  const perPage = 6;
+  const arr = items.slice();
+  while (arr.length % perPage !== 0) arr.push(null);
+  const pages = [];
+  for (let i = 0; i < arr.length; i += perPage) pages.push(arr.slice(i, i + perPage));
+  const sheet = pages.map(function(pg) {
+    return '<div class="n-page">' + pg.map(function(a) { return noticeHtml(a); }).join('') + '</div>';
+  }).join('');
+  printHtml('Извещения', '<style>'
+    + '.n-page { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; page-break-after: always; grid-auto-rows: 1fr; }'
+    + '.notice { border: 1.5px solid #111; border-radius: 6px; padding: 6mm 5mm; display: flex; flex-direction: column; }'
+    + '.n-head { display: flex; justify-content: space-between; font-size: 8.5pt; font-weight: bold; border-bottom: 1px solid #111; padding-bottom: 2mm; margin-bottom: 3mm; }'
+    + '.n-row { font-size: 10pt; margin-bottom: 2.5mm; } .n-row span { display: inline-block; min-width: 32mm; color: #333; }'
+    + '.n-note { font-size: 9pt; margin: 2mm 0; flex: 1; }'
+    + '.n-bcode { margin-top: 1.5mm; text-align: center; }'
+    + '.n-bcode svg { max-width: 82mm; height: auto; }'
+    + '.n-sign { margin-top: auto; font-size: 8.5pt; display: flex; justify-content: space-between; padding-top: 4mm; border-top: 1px dashed #555; }'
+    + '</style>' + sheet);
+}
+function addToList() {
+  const a = collect();
+  if (!a.track && !a.recipient) { showToast('Заполните трек-номер или получателя'); return; }
+  if (a.track) {
+    hist = hist.filter(function(h) { return !(h.track && h.track === a.track); });
+  }
+  hist.unshift({ id: 'N' + Date.now() + Math.floor(Math.random() * 1000), track: a.track, recipient: a.recipient, address: a.address, type: a.type, dateIn: a.dateIn, note: a.note, datePrinted: '' });
+  saveJSON(HIST_KEY, hist);
+  renderHist();
+  clearForm();
+  showToast('Извещение добавлено в список');
+}
+function printList() {
+  if (!hist.length) { showToast('Список пуст — добавьте извещения кнопкой «Добавить в список»'); return; }
+  printSheet(hist);
+  hist.forEach(function(h) { h.datePrinted = todayStr(); });
+  saveJSON(HIST_KEY, hist);
+  renderHist();
+  showToast('К печати: ' + hist.length + ' извещени' + (hist.length === 1 ? 'е' : 'й'));
+}
+function printHist(id) {
+  const h = hist.find(function(x) { return x.id === id; });
+  if (!h) return;
+  printSheet([h]);
+  refocus();
+}
+function removeHist(id) {
+  if (!confirm('Удалить извещение из списка?')) return;
+  const h = hist.find(function (x) { return x.id === id; });
+  if (h) h.deleted = true; /* tombstone — после слияния исчезнет у всех устройств */
+  saveJSON(HIST_KEY, hist);
+  renderHist();
+}
+function clearList() {
+  if (!hist.length) { showToast('Список и так пуст'); return; }
+  if (!confirm('Удалить все извещения из списка (' + hist.length + ')?')) return;
+  hist.forEach(function (x) { if (x && !x.deleted) x.deleted = true; }); /* tombstone */
+  saveJSON(HIST_KEY, hist);
+  renderHist();
+}
+function renderHist() {
+  const el = document.getElementById('histList');
+  const list = hist.filter(function (x) { return x && !x.deleted; });
+  if (!list.length) {
+    el.innerHTML = '<div class="empty-cell" style="padding:20px;">Список пуст. Заполните форму слева и нажмите «Добавить в список», затем «Печать» — напечатаются все извещения списка.</div>';
+    return;
+  }
+  el.innerHTML = list.slice(0, 40).map(function(h) {
+    return '<div class="hist-card"><div class="hc-main">'
+      + '<div class="hc-track">' + (h.track ? escapeHtml(h.track) : 'без трека') + '</div>'
+      + '<div class="hc-sub">' + escapeHtml(h.recipient || '—') + ' · ' + escapeHtml(h.type || '') + '</div>'
+      + '<div class="hc-sub">' + escapeHtml(h.dateIn || '') + (h.note ? ' · ' + escapeHtml(h.note) : '') + '</div>'
+      + (h.datePrinted ? '<div class="hc-sub muted">Напечатано: ' + escapeHtml(h.datePrinted) + '</div>' : '')
+      + '</div><div class="hc-btns">'
+      + '<button class="mini-btn mini-btn-print" onclick="printHist(\'' + h.id + '\')">Печать</button>'
+      + '<button class="mini-btn mini-btn-delete" onclick="removeHist(\'' + h.id + '\')">Удалить</button>'
+      + '</div></div>';
+  }).join('');
+}
+function clearForm() {
+  ['nTrack', 'nName', 'nAddr', 'nNote'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('nType').value = 'Письмо';
+  document.getElementById('nDate').value = isoOf(todayStr());
+  document.getElementById('nNote').value = 'Отправление хранится до ' + addDays(todayStr(), 15);
+  document.getElementById('fillHint').textContent = '';
+  document.getElementById('fillHint').className = 'found-hint miss';
+  refocus();
+}
+function refocus() {
+  const inp = document.getElementById('nTrack');
+  inp.focus();
+}
+function loadData() {
+  master = loadJSON('rpo_master_db', []);
+  hist = loadJSON(HIST_KEY, []);
+  renderHist();
+}
+document.getElementById('nTrack').addEventListener('input', function() {
+  const v = this.value.trim();
+  if (v.length >= 3) fillByTrack(v);
+});
+document.getElementById('nTrack').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    fillByTrack(this.value.trim());
+    addToList();
+  }
+});
+document.getElementById('nDate').addEventListener('change', function() {
+  document.getElementById('nNote').value = 'Отправление хранится до ' + addDays(document.getElementById('nDate').value, 15);
+});
+clearForm();
+loadData();
+window.addEventListener('load', function() { refocus(); });
+refocus();
+setInterval(function() {
+  const sm = JSON.stringify(loadJSON('rpo_master_db', []));
+  if (sm !== JSON.stringify(master)) { master = loadJSON('rpo_master_db', []); }
+}, 3000);
+
+</script>
+</body>
+</html>
