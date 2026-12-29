@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Исходящая почта — Почта ДБ</title>
@@ -146,7 +148,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 </div>
 <div id="toast" class="toast"></div>
 
-<script src="pochta-db.js?v=26"></script>
+<script src="pochta-db.js?v=29"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
@@ -323,7 +325,7 @@ function printForm(fid) {
     + '<tr><td class="label">Отправитель</td><td>' + escapeHtml(f.sender || '—') + '</td></tr>'
     + '</table>'
     + '<div class="bc"><div style="font-weight:bold;margin-bottom:6px;">Штрих-код формы (сканируется на приёме входящей почты)</div>'
-    + code39Svg('PDBOUT-' + f.id, { narrow: 2, height: 64 })
+    + code39Svg('PDBOUT-' + f.id, { narrow: 1.6, height: 32, fontSize: 11 })
     + '</div>'
     + '<div class="sign"><div>Оператор<div class="line"></div></div><div>Отметка о приёме<div class="line"></div></div></div>'
     + '</body></html>');
@@ -359,7 +361,7 @@ function printUnified(fid) {
     + '<tr><td class="label">Итого</td><td><b>' + total + '</b></td></tr>'
     + '</table>'
     + '<div class="bc"><div style="font-weight:bold;margin-bottom:6px;">Штрих-код формы (сканируется на приёме входящей почты)</div>'
-    + code39Svg('PDBALL-' + f.id, { narrow: 2, height: 64 })
+    + code39Svg('PDBALL-' + f.id, { narrow: 1.6, height: 32, fontSize: 11 })
     + '</div>'
     + '<div class="sign"><div>Оператор<div class="line"></div></div><div>Отметка о приёме<div class="line"></div></div></div>'
     + '</body></html>');
