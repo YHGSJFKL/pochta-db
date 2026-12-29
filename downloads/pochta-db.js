@@ -693,8 +693,8 @@ var PDB = (function () {
     }
     var inner = x + 10; /* полосы + тихая зона */
     var textH = showText ? fontSize + 4 : 0;
-    var capH = opts.label === false ? 0 : 9;
-    var pad = 7, rx = 5; /* декоративная карточка: рамка и скругления */
+    var capH = opts.label === true ? 9 : 0; /* надпись «ПОЧТА ДБ» над штрих-кодом по умолчанию не печатается */
+    var pad = 4, rx = 4; /* компактная карточка: рамка и скругления */
     var W = inner + pad * 2, H = pad + capH + height + textH + pad;
     var esc = data.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" style="max-width:100%;display:block;">'
