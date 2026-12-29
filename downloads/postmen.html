@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Почтальоны — Почта ДБ</title>
+<style>
+ :root {
+  --bg: #f4f6f9; --panel: #ffffff; --accent: #005bff; --border: #d1d5db;
+  --text: #1a252f; --danger: #ef4444; --success: #059669; --warning: #f59e0b;
+  --info: #3b82f6; --muted: #6b7280; --delivery: #f97316;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-family); background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  margin: 16px 16px 0; padding: 10px 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; box-shadow: var(--card-shadow); flex-shrink: 0;
+}
+.back-btn {
+  display: inline-flex; align-items: center; text-decoration: none; color: var(--text);
+  background: #f3f4f6; padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; transition: all .2s; border: none; font-size: .92rem; font-family: inherit; white-space: nowrap;
+}
+.back-btn:hover { background: #e5e7eb; }
+.page-title, .logo-text, h1 { font-size: 1.15rem; font-weight: 700; color: var(--text); flex-grow: 1; text-align: center; }
+.header-actions { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+main { flex: 1; padding: 20px 16px; width: 100%; max-width: 1400px; margin: 0 auto; }
+main.with-drawer { padding-right: 392px; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .95rem; color: var(--text); }
+input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; background: #fafafa; font-family: inherit; color: var(--text); }
+input[type="checkbox"] { width: auto; padding: 0; transform: scale(1.15); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
+.btn { display: inline-block; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .2s; border: none; font-family: inherit; line-height: 1.4; }
+.btn-full { width: 100%; }
+.btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #0044cc; }
+.btn-secondary { background: #f3f4f6; color: var(--text); } .btn-secondary:hover { background: #e5e7eb; }
+.btn-danger { background: var(--danger); color: #fff; } .btn-danger:hover { background: #dc2626; }
+.btn-success { background: var(--success); color: #fff; } .btn-success:hover { background: #047857; }
+.btn-delivery { background: var(--delivery); color: #fff; } .btn-delivery:hover { background: #d95308; }
+.btn-sm { padding: 8px 14px; border-radius: 6px; font-size: .9rem; }
+.mini-btn { padding: 6px 10px; border-radius: 6px; font-size: .85rem; border: none; cursor: pointer; font-family: inherit; }
+.mini-btn-edit { background: #f3f4f6; color: var(--text); } .mini-btn-edit:hover { background: #e5e7eb; }
+.mini-btn-delete { background: var(--danger); color: #fff; } .mini-btn-delete:hover { background: #dc2626; }
+.mini-btn-add { background: var(--success); color: #fff; } .mini-btn-add:hover { background: #047857; }
+.mini-btn-print { background: #fff; color: var(--accent); border: 1px solid var(--accent); } .mini-btn-print:hover { background: #eff6ff; }
+.remove-btn { background: var(--danger); color: #fff; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-family: inherit; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; background: var(--panel); }
+th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: #f8fafc; color: var(--text); font-weight: 600; }
+tbody tr:hover { background: #f9fafb; }
+.action-cell button { border: none; background: none; cursor: pointer; padding: 6px; }
+.status-badge { padding: 4px 10px; border-radius: 20px; font-size: .8rem; font-weight: 600; display: inline-block; }
+.status-new { background: #fef3c7; color: #92400e; }
+.status-office { background: #e0f2fe; color: #075985; }
+.status-transit { background: var(--warning); color: #fff; }
+.status-delivery { background: var(--delivery); color: #fff; }
+.status-delivered { background: var(--success); color: #fff; }
+.status-returned { background: var(--danger); color: #fff; }
+.status-archived { background: #e5e7eb; color: #6b7280; }
+.action-card, .input-area, .list-area { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--card-shadow); }
+.card-title { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: 18px; border-bottom: 1px solid #eee; padding-bottom: 12px; }
+.card-subtitle { font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.empty-cell { text-align: center; padding: 32px; color: #9ca3af; }
+.hint-box { margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: .9rem; line-height: 1.5; }
+.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(4px); }
+.modal { background: #fff; padding: 26px; border-radius: 12px; width: 540px; max-width: 92%; max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 25px rgba(0,0,0,0.15); }
+.modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 12px 20px; border-radius: 10px; font-size: .95rem; box-shadow: 0 6px 20px rgba(0,0,0,0.25); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 2000; max-width: 80%; }
+.toast.show { opacity: 1; }
+.postman-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); margin-bottom: 12px; }
+.postman-card .pm-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.postman-card .pm-name { font-weight: 800; font-size: 1.1rem; }
+.postman-card .pm-meta { font-size: .9rem; color: var(--muted); margin-top: 3px; }
+.postman-card .pm-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+</style>
+</head>
+<body data-feature="postmen">
+
+<header>
+  <a href="index.html" class="back-btn">← Главное меню</a>
+  <div class="page-title">Почтальоны</div>
+  <div class="header-actions"></div>
+</header>
+<main>
+  <div class="action-card">
+    <div class="card-title">Добавить почтальона</div>
+    <label>Имя почтальона</label>
+    <input id="pmName" placeholder="Например: Иванов Пётр" autocomplete="off">
+    <label>Участок (необязательно)</label>
+    <input id="pmZone" placeholder="Например: Участок №1 / ул. Ленина" autocomplete="off">
+    <label>Прикрепление к отделению</label>
+    <select id="pmBranch"></select>
+    <button class="btn btn-primary btn-full" style="margin-top:16px;" onclick="addPostman()">Добавить почтальона</button>
+    <div class="hint-box">Почтальоны сохраняются в базе этого отделения и появляются на страницах «Задание почтальону» и «Доставка отправлений». Удаление помечает почтальона удалённым — после синхронизации он исчезнет на всех устройствах.</div>
+  </div>
+
+  <div class="action-card">
+    <div class="card-title">Почтальоны отделения</div>
+    <div id="postmenList"></div>
+  </div>
+</main>
+
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="card-title" style="border:none; margin-bottom:6px;">Изменить почтальона</div>
+    <label>Имя</label>
+    <input id="emName">
+    <label>Участок</label>
+    <input id="emZone">
+    <label>Прикрепление к отделению</label>
+    <select id="emBranch"></select>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeEdit()">Отмена</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="pochta-db.js?v=27"></script>
+<script>
+
+function escapeHtml(s) {
+  return (s === null || s === undefined ? '' : String(s))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2400);
+}
+const COURIERS_KEY = 'db_couriers';
+let postmen = [];
+
+function loadList() {
+  const raw = PDB.load(COURIERS_KEY, []);
+  postmen = (Array.isArray(raw) ? raw : []).filter(function (p) { return !p.deleted; });
+}
+
+function fillBranchSelects() {
+  var opts = '<option value="">' + escapeHtml(PDB.branchInfo().name || PDB.branch()) + '</option>';
+  PDB.branches().forEach(function (b) {
+    if (b.index === PDB.branch()) return;
+    opts += '<option value="' + escapeHtml(b.index) + '">' + escapeHtml(b.index) + (b.name ? ' · ' + escapeHtml(b.name) : '') + '</option>';
+  });
+  document.getElementById('pmBranch').innerHTML = opts;
+  document.getElementById('emBranch').innerHTML = opts;
+}
+
+function branchLabel(idx) {
+  if (!idx) return PDB.branchInfo().name || PDB.branch();
+  var b = PDB.branches().find(function (x) { return x.index === idx; });
+  return b ? (b.name ? b.index + ' · ' + b.name : b.index) : idx;
+}
+
+function render() {
+  var box = document.getElementById('postmenList');
+  if (!postmen.length) {
+    box.innerHTML = '<div class="empty-cell">Почтальонов пока нет. Добавьте первого в форме выше.</div>';
+    return;
+  }
+  box.innerHTML = postmen.map(function (p) {
+    return '<div class="postman-card">'
+      + '<div class="pm-top"><div><div class="pm-name">' + escapeHtml(p.name || '—') + '</div>'
+      + '<div class="pm-meta">' + (p.zone ? 'Участок: ' + escapeHtml(p.zone) + ' · ' : '')
+      + 'Отделение: ' + escapeHtml(branchLabel(p.branch)) + '</div></div>'
+      + '<div class="pm-actions">'
+      + '<button class="mini-btn mini-btn-edit" onclick="openEdit(\'' + escapeHtml(p.id) + '\')">Изменить</button>'
+      + '<button class="mini-btn mini-btn-delete" onclick="deletePostman(\'' + escapeHtml(p.id) + '\')">Удалить</button>'
+      + '</div></div></div>';
+  }).join('');
+}
+
+function refresh() {
+  loadList();
+  fillBranchSelects();
+  render();
+}
+
+function addPostman() {
+  var name = document.getElementById('pmName').value.trim();
+  var zone = document.getElementById('pmZone').value.trim();
+  var branch = document.getElementById('pmBranch').value;
+  if (!name) { showToast('Введите имя почтальона'); return; }
+  const arr = PDB.load(COURIERS_KEY, []);
+  if (arr.some(function (p) { return !p.deleted && (p.name || '').toLowerCase() === name.toLowerCase(); })) {
+    showToast('Почтальон с таким именем уже есть'); return;
+  }
+  arr.push({ id: 'PM' + Date.now(), name: name, zone: zone, branch: branch });
+  PDB.save(COURIERS_KEY, arr);
+  document.getElementById('pmName').value = '';
+  document.getElementById('pmZone').value = '';
+  refresh();
+  showToast('Почтальон добавлен');
+}
+
+var editingId = null;
+function openEdit(id) {
+  var p = postmen.find(function (x) { return x.id === id; });
+  if (!p) return;
+  editingId = id;
+  document.getElementById('emName').value = p.name || '';
+  document.getElementById('emZone').value = p.zone || '';
+  document.getElementById('emBranch').value = p.branch || '';
+  document.getElementById('editModal').classList.add('open');
+}
+function closeEdit() {
+  document.getElementById('editModal').classList.remove('open');
+  editingId = null;
+}
+function saveEdit() {
+  if (!editingId) return;
+  var name = document.getElementById('emName').value.trim();
+  if (!name) { showToast('Введите имя'); return; }
+  const arr = PDB.load(COURIERS_KEY, []);
+  arr.forEach(function (p) {
+    if (p.id !== editingId) return;
+    p.name = name;
+    p.zone = document.getElementById('emZone').value.trim();
+    p.branch = document.getElementById('emBranch').value;
+  });
+  PDB.save(COURIERS_KEY, arr);
+  closeEdit();
+  refresh();
+  showToast('Сохранено');
+}
+document.getElementById('editModal').addEventListener('click', function (e) {
+  if (e.target === this) closeEdit();
+});
+
+function deletePostman(id) {
+  var p = postmen.find(function (x) { return x.id === id; });
+  if (!p) return;
+  if (!confirm('Удалить почтальона ' + (p.name || '') + '?')) return;
+  const arr = PDB.load(COURIERS_KEY, []);
+  arr.forEach(function (x) { if (x.id === id) x.deleted = true; });
+  PDB.save(COURIERS_KEY, arr);
+  refresh();
+  showToast('Почтальон удалён');
+}
+
+refresh();
+let prevRaw = JSON.stringify(PDB.load(COURIERS_KEY, []));
+setInterval(function () {
+  const now = JSON.stringify(PDB.load(COURIERS_KEY, []));
+  if (now !== prevRaw) { prevRaw = now; refresh(); }
+}, 2500);
+</script>
+</body>
+</html>
