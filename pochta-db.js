@@ -1018,64 +1018,97 @@ var PDB = (function () {
         if (!holidayActive()) return;
         if (document.getElementById('pdbHoliday')) return;
         var CSS = ''
-          + '#pdbHoliday{position:fixed;top:0;left:0;right:0;height:44px;z-index:1900;pointer-events:none}'
-          + '#pdbHoliday .hg-gar{display:block;width:100%;height:40px}'
-          + '#pdbHoliday .hg-branch{position:absolute;top:0;right:12px;width:200px;height:130px}'
+          + '#pdbHoliday{position:fixed;top:0;left:0;right:0;height:46px;z-index:1900;pointer-events:none}'
+          + '#pdbHoliday .hg-gar{display:block;width:100%;height:44px}'
+          + '#pdbHoliday .hg-branch{position:absolute;top:0;right:10px;width:210px;height:140px}'
           + '#pdbHoliday .lamp{animation:hgBlink 2.8s ease-in-out infinite}'
-          + '@keyframes hgBlink{0%,100%{opacity:1}50%{opacity:.4}}'
+          + '@keyframes hgBlink{0%,100%{opacity:1}50%{opacity:.35}}'
           + '#pdbHoliday .hg-ball{animation:hgSwing 4.2s ease-in-out infinite}'
-          + '@keyframes hgSwing{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}'
+          + '@keyframes hgSwing{0%,100%{transform:rotate(-2.4deg)}50%{transform:rotate(2.4deg)}}'
           + '@media print{#pdbHoliday{display:none!important}}'
           + '@media (prefers-reduced-motion:reduce){#pdbHoliday .lamp,#pdbHoliday .hg-ball{animation:none}}'
-          + '@media (max-width:720px){#pdbHoliday .hg-branch{width:132px;height:88px}}';
+          + '@media (max-width:720px){#pdbHoliday .hg-branch{width:140px;height:94px}}';
         var st = document.createElement('style');
         st.textContent = CSS;
         document.head.appendChild(st);
-        /* гирлянда: провисающая нить + мигающие лампочки */
-        var colors = ['#005bff', '#f59e0b', '#ef4444', '#059669'];
+        /* гирлянда: нить строится из точек синусоиды, лампы ставятся на ТЕ ЖЕ точки — огоньки точно на нити */
+        var pts = [];
+        for (var i = 0; i <= 24; i++) {
+          var yy = 5 + 17 * (0.5 - 0.5 * Math.cos(i / 24 * Math.PI * 6));
+          pts.push([i * 50, yy]);
+        }
+        var wire = 'M' + pts[0][0] + ' ' + pts[0][1].toFixed(1);
+        for (var w = 1; w < pts.length; w++) wire += ' L' + pts[w][0] + ' ' + pts[w][1].toFixed(1);
+        var colors = ['#005bff', '#f59e0b', '#ef4444', '#059669', '#8b5cf6'];
         var lamps = '';
-        var lampPos = [[60,14],[140,22],[220,15],[300,21],[380,16],[460,22],[540,15],[620,21],[700,16],[780,22],[860,15],[940,21],[1020,16],[1100,22],[1160,15]];
-        lampPos.forEach(function (p, ix) {
-          var c = colors[ix % 4];
-          lamps += '<g class="lamp" style="animation-delay:' + (ix * 0.22).toFixed(2) + 's">'
-            + '<line x1="' + p[0] + '" y1="' + (p[1] - 5) + '" x2="' + p[0] + '" y2="' + p[1] + '" stroke="#9ca3af" stroke-width="1.2"/>'
-            + '<circle cx="' + p[0] + '" cy="' + (p[1] + 4) + '" r="4.6" fill="' + c + '"/>'
-            + '<circle cx="' + (p[0] - 1.4) + '" cy="' + (p[1] + 2.6) + '" r="1.4" fill="#fff" opacity="0.85"/></g>';
-        });
+        for (var li = 1; li < pts.length - 1; li += 2) {
+          var p = pts[li];
+          var c = colors[li % colors.length];
+          lamps += '<g class="lamp" style="animation-delay:' + (li * 0.19).toFixed(2) + 's">'
+            + '<line x1="' + p[0] + '" y1="' + p[1].toFixed(1) + '" x2="' + p[0] + '" y2="' + (p[1] + 3.4).toFixed(1) + '" stroke="#94a3b8" stroke-width="1.1"/>'
+            + '<circle cx="' + p[0] + '" cy="' + (p[1] + 7.2).toFixed(1) + '" r="4.4" fill="' + c + '"/>'
+            + '<circle cx="' + (p[0] - 1.3) + '" cy="' + (p[1] + 5.9).toFixed(1) + '" r="1.4" fill="#fff" opacity="0.85"/></g>';
+        }
         var garland = '<svg class="hg-gar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 40" preserveAspectRatio="none">'
-          + '<path d="M0 3 Q150 26 300 9 Q450 27 600 8 Q750 27 900 10 Q1050 26 1200 4" fill="none" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round"/>'
+          + '<path d="' + wire + '" fill="none" stroke="#8a97a6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
           + lamps + '</svg>';
-        /* веточка: ось из линий-иголок + синие шары со значками почты */
-        var nodes = [[198,8],[180,12],[162,18],[144,24],[127,31],[111,39],[97,47],[84,55],[73,63],[64,72],[57,82],[51,92]];
+        /* веточка: ось — изгиб из точек, по всей длине густые пучки иголок (6 на узел);
+           шары подвешены короткими петельками прямо к оси */
+        var nodes = [];
+        for (var n2 = 0; n2 <= 18; n2++) {
+          var t2 = n2 / 18;
+          nodes.push([200 - 146 * t2, 6 + 90 * (0.15 * t2 + 0.85 * t2 * t2)]);
+        }
+        var axis = 'M' + nodes[0][0].toFixed(1) + ' ' + nodes[0][1].toFixed(1);
+        for (var a2 = 1; a2 < nodes.length; a2++) axis += ' L' + nodes[a2][0].toFixed(1) + ' ' + nodes[a2][1].toFixed(1);
         var needles = '';
-        nodes.forEach(function (p, n) {
-          var t = n / (nodes.length - 1);
-          var lu = 17 - t * 7, ld = 15 - t * 6;
-          needles += '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - lu).toFixed(1) + '" y2="' + (p[1] - (9 - t * 4)).toFixed(1) + '" stroke="#1e7a41" stroke-width="2" stroke-linecap="round"/>'
-            + '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - ld * 0.75).toFixed(1) + '" y2="' + (p[1] + (7 + t * 7)).toFixed(1) + '" stroke="#17633a" stroke-width="2" stroke-linecap="round"/>'
-            + '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - lu * 0.55).toFixed(1) + '" y2="' + (p[1] - (14 - t * 5)).toFixed(1) + '" stroke="#26914e" stroke-width="1.6" stroke-linecap="round"/>'
-            + '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + (p[0] - ld * 0.5).toFixed(1) + '" y2="' + (p[1] + (12 + t * 5)).toFixed(1) + '" stroke="#1c6b3a" stroke-width="1.6" stroke-linecap="round"/>';
+        for (var ni = 1; ni < nodes.length; ni++) {
+          var q = nodes[ni], tt = ni / 18;
+          var len = 1 - 0.3 * tt;
+          var upA = [-16 * len, -(8 + 5 * tt)], upB = [-11 * len, -(13 + 4 * tt)],
+              dnA = [-13 * len, (7 + 5 * tt)], dnB = [-8 * len, (12 + 4 * tt)],
+              midU = [-9 * len, -(3 + 2 * tt)], midD = [-9 * len, (2 + 2 * tt)];
+          var set = [
+            [upA[0], upA[1], '#1e7a41', 2.1], [upB[0], upB[1], '#26914e', 1.7],
+            [dnA[0], dnA[1], '#17633a', 2.1], [dnB[0], dnB[1], '#1e7a41', 1.7],
+            [midU[0], midU[1], '#2aa359', 1.4], [midD[0], midD[1], '#2aa359', 1.4]
+          ];
+          for (var s2 = 0; s2 < set.length; s2++) {
+            needles += '<line x1="' + q[0].toFixed(1) + '" y1="' + q[1].toFixed(1) + '" x2="' + (q[0] + set[s2][0]).toFixed(1) + '" y2="' + (q[1] + set[s2][1]).toFixed(1) + '" stroke="' + set[s2][2] + '" stroke-width="' + set[s2][3] + '" stroke-linecap="round"/>';
+          }
+        }
+        /* мелкие отростки-веточки для пышности */
+        var twigs = '';
+        [[5, -14, -8], [10, -12, 9], [14, -10, -7]].forEach(function (tw) {
+          var base = nodes[tw[0]];
+          var ex = base[0] + tw[1], ey = base[1] + tw[2];
+          twigs += '<path d="M' + base[0].toFixed(1) + ' ' + base[1].toFixed(1) + ' Q' + ((base[0] + ex) / 2).toFixed(1) + ' ' + ((base[1] + ey) / 2 - 3).toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1) + '" fill="none" stroke="#14532d" stroke-width="1.8" stroke-linecap="round"/>'
+            + '<line x1="' + ex.toFixed(1) + '" y1="' + ey.toFixed(1) + '" x2="' + (ex - 8).toFixed(1) + '" y2="' + (ey - 6).toFixed(1) + '" stroke="#26914e" stroke-width="1.5" stroke-linecap="round"/>'
+            + '<line x1="' + ex.toFixed(1) + '" y1="' + ey.toFixed(1) + '" x2="' + (ex - 7).toFixed(1) + '" y2="' + (ey + 5).toFixed(1) + '" stroke="#1e7a41" stroke-width="1.5" stroke-linecap="round"/>';
         });
-        var ball = function (cx, cy, r, icon) {
-          return '<g class="hg-ball"><line x1="' + cx + '" y1="' + (cy - r - 6) + '" x2="' + cx + '" y2="' + (cy - r) + '" stroke="#92400e" stroke-width="2"/>'
-            + '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#005bff"/>'
-            + '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#0044cc" stroke-width="1.6"/>'
-            + '<circle cx="' + (cx - r * 0.34) + '" cy="' + (cy - r * 0.38) + '" r="' + (r * 0.22).toFixed(1) + '" fill="#fff" opacity="0.55"/>'
-            + '<g transform="translate(' + cx + ',' + cy + ')">' + icon + '</g></g>';
+        var ball = function (ni, drop, r, icon) {
+          var q = nodes[ni];
+          var cx = q[0] - 4, cy = q[1] + drop + r;
+          return '<g class="hg-ball"><line x1="' + q[0].toFixed(1) + '" y1="' + q[1].toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + (cy - r).toFixed(1) + '" stroke="#7c5c22" stroke-width="1.6"/>'
+            + '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r + '" fill="#005bff"/>'
+            + '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r + '" fill="none" stroke="#0044cc" stroke-width="1.6"/>'
+            + '<circle cx="' + (cx - r * 0.34).toFixed(1) + '" cy="' + (cy - r * 0.38).toFixed(1) + '" r="' + (r * 0.22).toFixed(1) + '" fill="#fff" opacity="0.55"/>'
+            + '<g transform="translate(' + cx.toFixed(1) + ',' + cy.toFixed(1) + ')">' + icon + '</g></g>';
         };
         var icLetter = '<g fill="none" stroke="#fff" stroke-width="1.5"><rect x="-5" y="-4.5" width="10" height="8.4" rx="1"/><path d="M-5 -4.2 0 0.4 5 -4.2"/></g>';
         var icStamp = '<g fill="none" stroke="#fff" stroke-width="1.3"><rect x="-4.6" y="-5.4" width="9.2" height="10.8" rx="0.8" stroke-dasharray="2.4,1.6"/><path d="M-2.4 1.6 3.4 -3.2 M-2.4 -3.2 3.4 1.6" stroke-width="1.1"/></g>';
         var icBox = '<g fill="none" stroke="#fff" stroke-width="1.4"><rect x="-4.6" y="-3.6" width="9.2" height="7.6" rx="0.8"/><path d="M-4.6 -0.6 H4.6 M0 -3.6 V-0.6"/></g>';
-        var branch = '<svg class="hg-branch" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 130">'
-          + '<path d="M202 6 C160 10 116 24 88 44 C70 58 58 74 52 96" fill="none" stroke="#14532d" stroke-width="3" stroke-linecap="round"/>'
-          + needles
-          + '<circle cx="168" cy="18" r="2" fill="#fff" opacity="0.9"/>'
-          + '<circle cx="122" cy="26" r="1.7" fill="#fff" opacity="0.8"/>'
-          + '<circle cx="96" cy="44" r="2.2" fill="#fff" opacity="0.85"/>'
-          + '<circle cx="70" cy="60" r="1.6" fill="#fff" opacity="0.75"/>'
-          + ball(150, 56, 15, icLetter)
-          + ball(112, 78, 13, icStamp)
-          + ball(80, 104, 14, icBox)
+        var branch = '<svg class="hg-branch" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 140">'
+          + '<path d="' + axis + '" fill="none" stroke="#14532d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+          + needles + twigs
+          + '<circle cx="178" cy="16" r="1.8" fill="#fff" opacity="0.9"/>'
+          + '<circle cx="134" cy="26" r="1.5" fill="#fff" opacity="0.8"/>'
+          + '<circle cx="104" cy="44" r="2" fill="#fff" opacity="0.85"/>'
+          + '<circle cx="72" cy="64" r="1.4" fill="#fff" opacity="0.75"/>'
+          + '<circle cx="92" cy="58" r="1.2" fill="#fff" opacity="0.7"/>'
+          + ball(5, 14, 15, icLetter)
+          + ball(10, 13, 13, icStamp)
+          + ball(15, 12, 14, icBox)
           + '</svg>';
         var box = document.createElement('div');
         box.id = 'pdbHoliday';
