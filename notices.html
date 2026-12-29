@@ -116,7 +116,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   </div>
 </main>
 
-<script src="pochta-db.js?v=22"></script>
+<script src="pochta-db.js?v=23"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -207,7 +207,7 @@ function noticeHtml(a) {
     + '<div class="n-row"><span>Адрес:</span><b>' + (a ? escapeHtml(a.address || '—') : '&nbsp;') + '</b></div>'
     + '<div class="n-row"><span>Отправление:</span><b>' + (a ? escapeHtml((a.type || '—') + (a.track ? ', трек ' + a.track : '')) : '&nbsp;') + '</b></div>'
     + '<div class="n-row"><span>Поступило:</span><b>' + (a ? escapeHtml(a.dateIn || '') : '&nbsp;') + '</b></div>'
-    + (a && a.track ? '<div class="n-bcode">' + code39Svg(a.track, { narrow: 1, height: 30, fontSize: 11, showText: true }) + '</div>' : '')
+    + (a && a.track ? '<div class="n-bcode">' + code39Svg(a.track, { narrow: 1, height: 26, fontSize: 11, showText: true }) + '</div>' : '')
     + '<div class="n-note">' + (a ? escapeHtml(a.note || '') : '&nbsp;') + '</div>'
     + '<div class="n-sign"><span>Вручил (оператор): ______________</span><span>Получил (подпись): ______________</span></div>'
     + '</div>';
