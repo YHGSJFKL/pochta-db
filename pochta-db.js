@@ -1018,15 +1018,15 @@ var PDB = (function () {
         if (!holidayActive()) return;
         if (document.getElementById('pdbHoliday')) return;
         var CSS = ''
-          + '#pdbHoliday{position:fixed;top:0;left:0;right:0;height:120px;z-index:1900;pointer-events:none}'
+          + '#pdbHoliday{position:fixed;top:0;left:0;right:0;height:150px;z-index:1900;pointer-events:none}'
           + '#pdbHoliday .hg-gar{display:block;width:100%;height:40px}'
-          + '#pdbHoliday .hg-balls{position:absolute;top:0;left:0;width:100%;height:120px;display:block}'
-          + '#pdbHoliday .hg-ball{animation:hgSwing 4.6s ease-in-out infinite;transform-origin:50% 0}'
-          + '@keyframes hgSwing{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}'
+          + '#pdbHoliday .hg-balls{position:absolute;top:0;left:0;width:100%;height:150px;display:block}'
+          + '#pdbHoliday .hg-shine{animation:hgShine 3.4s ease-in-out infinite}'
+          + '@keyframes hgShine{0%,100%{opacity:.4}50%{opacity:.9}}'
           + '#pdbHoliday .lamp{opacity:.95}'
           + '@media print{#pdbHoliday{display:none!important}}'
-          + '@media (prefers-reduced-motion:reduce){#pdbHoliday .hg-ball{animation:none}}'
-          + '@media (max-width:720px){#pdbHoliday{height:92px}#pdbHoliday .hg-balls{height:92px}#pdbHoliday .hb-1,#pdbHoliday .hb-3,#pdbHoliday .hb-4{display:none}}';
+          + '@media (prefers-reduced-motion:reduce){#pdbHoliday .hg-shine{animation:none}}'
+          + '@media (max-width:720px){#pdbHoliday .hb-1,#pdbHoliday .hb-3,#pdbHoliday .hb-4{display:none}}';
         var st = document.createElement('style');
         st.textContent = CSS;
         document.head.appendChild(st);
@@ -1056,18 +1056,8 @@ var PDB = (function () {
         var garland = '<svg class="hg-gar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' 40" preserveAspectRatio="none">'
           + '<path d="' + wire + '" fill="none" stroke="#b6c0cb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
           + lamps + '</svg>';
-        /* шары: подвешены к верхней панели на нитях разной длины, качаются тихо;
-           на шарах — значки: письмо, марка, посылка, снежинка */
-        function garY(x) {
-          for (var g = 1; g < pts.length; g++) {
-            if (pts[g][0] >= x) {
-              var y0 = pts[g - 1][1], y1 = pts[g][1];
-              var t3 = (x - pts[g - 1][0]) / (pts[g][0] - pts[g - 1][0]);
-              return y0 + (y1 - y0) * t3;
-            }
-          }
-          return pts[pts.length - 1][1];
-        }
+        /* шары: неподвижно висят ПОД верхней панелью с надписью (подвес от нижней кромки шапки);
+           блик на шаре слегка сверкает */
         var icLetter = '<g fill="none" stroke="#fff" stroke-width="1.5"><rect x="-5" y="-4.5" width="10" height="8.4" rx="1"/><path d="M-5 -4.2 0 0.4 5 -4.2"/></g>';
         var icStamp = '<g fill="none" stroke="#fff" stroke-width="1.3"><rect x="-4.6" y="-5.4" width="9.2" height="10.8" rx="0.8" stroke-dasharray="2.4,1.6"/><path d="M-2.4 1.6 3.4 -3.2 M-2.4 -3.2 3.4 1.6" stroke-width="1.1"/></g>';
         var icBox = '<g fill="none" stroke="#fff" stroke-width="1.4"><rect x="-4.6" y="-3.6" width="9.2" height="7.6" rx="0.8"/><path d="M-4.6 -0.6 H4.6 M0 -3.6 V-0.6"/></g>';
@@ -1086,21 +1076,22 @@ var PDB = (function () {
         ];
         var icons = { letter: icLetter, stamp: icStamp, box: icBox, snow: icSnow };
         var balls = '';
+        var HAT = 70; /* нижняя кромка верхней панели с надписью */
         specs.forEach(function (sp, si) {
-          var x = sp[0] * W, y0 = garY(x) + 1, r = sp[2], cy = y0 + sp[1] + r;
+          var x = sp[0] * W, y0 = HAT, r = sp[2], cy = y0 + sp[1] + r;
           balls += '<g class="hg-ball hb-' + si + '" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.22))">'
             + '<line x1="' + x.toFixed(1) + '" y1="' + y0.toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + (cy - r).toFixed(1) + '" stroke="#8a97a6" stroke-width="1.4"/>'
             + '<circle cx="' + x.toFixed(1) + '" cy="' + (cy - r + 2).toFixed(1) + '" r="2" fill="#d9a441"/>'
             + '<circle cx="' + x.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r + '" fill="' + sp[4] + '"/>'
             + '<circle cx="' + x.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r + '" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.4"/>'
-            + '<ellipse cx="' + (x - r * 0.34).toFixed(1) + '" cy="' + (cy - r * 0.4).toFixed(1) + '" rx="' + (r * 0.3).toFixed(1) + '" ry="' + (r * 0.22).toFixed(1) + '" fill="#fff" opacity="0.5"/>'
+            + '<ellipse class="hg-shine" style="animation-delay:' + (si * 0.7).toFixed(2) + 's" cx="' + (x - r * 0.34).toFixed(1) + '" cy="' + (cy - r * 0.4).toFixed(1) + '" rx="' + (r * 0.3).toFixed(1) + '" ry="' + (r * 0.22).toFixed(1) + '" fill="#fff" opacity="0.5"/>'
             + '<g transform="translate(' + x.toFixed(1) + ',' + cy.toFixed(1) + ')">' + icons[sp[3]] + '</g></g>';
         });
-        var ballsSvg = '<svg class="hg-balls" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' 120" preserveAspectRatio="none">'
+        var ballsSvg = '<svg class="hg-balls" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' 150" preserveAspectRatio="none">'
           + balls + '</svg>';
         var box = document.createElement('div');
         box.id = 'pdbHoliday';
-        /* гирлянда со свечением и шары с значками почты, свисающие с верхней панели */
+        /* гирлянда со свечением и шары со значками почты, свисающие под верхней панелью */
         box.innerHTML = garland + ballsSvg;
         document.body.appendChild(box);
       } catch (e) {}
