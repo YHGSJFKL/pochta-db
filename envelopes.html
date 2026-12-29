@@ -99,7 +99,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   </div>
 </main>
 
-<script src="pochta-db.js?v=21"></script>
+<script src="pochta-db.js?v=22"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -170,8 +170,8 @@ function envHtml(W, H, rot) {
   const stickerHtml = sticker
     ? '<div class="e-sticker" style="height:' + stickerH + 'mm;"><img src="' + sticker + '" alt=""></div>'
     : '<div class="e-stamp"></div>';
-  const senderTop = sticker ? (stickerH + 3) : 10;
-  const senderLeft = sticker ? 10 : 10;
+  const senderTop = 10; /* наклейка — поверх, данные и полоски не сдвигаются */
+  const senderLeft = 10;
   const addrLines = Math.max(2, Math.round(H / 45));
   return '<div class="e-env" style="width:' + W + 'mm;height:' + H + 'mm;">'
     + '<div class="e-corner"></div>'
@@ -187,12 +187,12 @@ function envHtml(W, H, rot) {
 function envCss() {
   return '.e-env { border: 1.2px solid #222; border-radius: 2mm; position: relative; background: #fff; overflow: hidden; }'
     + '.e-corner { position: absolute; top: 0; left: 0; width: 12mm; height: 12mm; border-bottom: 1px solid #999; border-right: 1px solid #999; }'
-    + '.e-sticker { position: absolute; top: 0; left: 0; right: 0; overflow: hidden; }'
+    + '.e-sticker { position: absolute; top: 0; left: 0; right: 0; overflow: hidden; z-index: 2; }'
     + '.e-sticker img { width: 100%; height: 100%; object-fit: cover; display: block;'
     + ' -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 50%, transparent 96%);'
     + ' mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 50%, transparent 96%); }'
     + '.e-stamp { position: absolute; top: 8mm; right: 8mm; width: 24mm; height: 30mm; border: 1px dashed #888; border-radius: 1mm; }'
-    + '.e-sender, .e-recipient { position: absolute; width: 46%; font-size: 10pt; line-height: 1.35; }'
+    + '.e-sender, .e-recipient { position: absolute; width: 46%; font-size: 10pt; line-height: 1.35; z-index: 1; }'
     + '.e-recipient { width: 55%; }'
     + '.e-lbl { font-size: 8pt; color: #444; margin-bottom: 1mm; }'
     + '.e-val, .e-line { border-bottom: 1px dotted #666; padding-bottom: 1.2mm; margin-bottom: 2.2mm; min-height: 5.2mm; font-weight: 600; }'
