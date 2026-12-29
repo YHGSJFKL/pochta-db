@@ -100,6 +100,7 @@ tbody tr:hover { background: #f9fafb; }
   <div class="tabs">
     <button class="tab active" id="tab-create" onclick="showTab('create')">Создать РПО</button>
     <button class="tab" id="tab-send" onclick="showTab('send')">Отправка РПО</button>
+    <button class="tab" id="tab-track" onclick="showTab('track')">Отслеживание</button>
   </div>
 
   <!-- ВКЛАДКА 1: СОЗДАТЬ РПО -->
@@ -164,6 +165,18 @@ tbody tr:hover { background: #f9fafb; }
       <div id="sentList"></div>
     </div>
   </div>
+  <!-- ВКЛАДКА 3: ОТСЛЕЖИВАНИЕ -->
+  <div class="tab-body" id="body-track">
+    <div class="action-card">
+      <div class="card-title">Отслеживание отправления</div>
+      <p style="color:#6b7280;font-size:.9rem;margin:6px 0 12px;">Введите или отсканируйте трек отправления — покажем его текущий статус и отделение, где оно находится прямо сейчас.</p>
+      <div style="display:flex;gap:8px;">
+        <input id="trackInput" placeholder="Трек или код формы PDBALL-…" style="flex:1;padding:11px;font-size:1rem;" onkeydown="if(event.key==='Enter')trackSearch()">
+        <button class="btn btn-primary" onclick="trackSearch()">Проверить</button>
+      </div>
+      <div id="trackResult" style="margin-top:16px;"></div>
+    </div>
+  </div>
 </main>
 
 <div class="modal-overlay" id="finishModal">
@@ -182,7 +195,7 @@ tbody tr:hover { background: #f9fafb; }
 
 <div class="toast" id="toast"></div>
 
-<script src="pochta-db.js?v=21"></script>
+<script src="pochta-db.js?v=22"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
@@ -233,15 +246,100 @@ let gList = [], sentLog = [], senders = [];
 function showTab(t) {
   document.getElementById('tab-create').classList.toggle('active', t === 'create');
   document.getElementById('tab-send').classList.toggle('active', t === 'send');
+  document.getElementById('tab-track').classList.toggle('active', t === 'track');
   document.getElementById('body-create').classList.toggle('active', t === 'create');
   document.getElementById('body-send').classList.toggle('active', t === 'send');
+  document.getElementById('body-track').classList.toggle('active', t === 'track');
   if (t === 'send') renderSend();
+  else if (t === 'track') setTimeout(function () { document.getElementById('trackInput').focus(); }, 50);
   else document.getElementById('gRecipient').focus();
 }
 (function () {
   if (location.hash === '#send') showTab('send');
+  else if (location.hash === '#track') showTab('track');
   else document.getElementById('gRecipient').focus();
 })();
+
+/* ---------- Вкладка «Отслеживание» ---------- */
+function trackSearch() {
+  const t = (document.getElementById('trackInput').value || '').trim();
+  const area = document.getElementById('trackResult');
+  if (!t) { area.innerHTML = ''; return; }
+  let f = null;
+  const own = loadJSON(MASTER_KEY, []).filter(function (r) { return r && r.track === t && !r.deleted; });
+  if (own.length) f = { rec: own[own.length - 1], branch: branchTitle() };
+  if (!f) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        const m = /^br(\d+)_rpo_master_db$/.exec(k);
+        if (!m || m[1] === (PDB.branch() || '')) continue;
+        let arr = null;
+        try { arr = JSON.parse(localStorage.getItem(k)); } catch (e) {}
+        if (!Array.isArray(arr)) continue;
+        const hit = arr.filter(function (x) { return x && x.track === t && !x.deleted; });
+        if (hit.length) {
+          const b = (PDB.branches() || []).find(function (x) { return x && x.index === m[1]; });
+          f = { rec: hit[hit.length - 1], branch: b ? (b.name || ('ОПС ' + m[1])) : ('ОПС ' + m[1]) };
+          break;
+        }
+      }
+    } catch (e) {}
+  }
+  if (t !== trackSearch._lastInput) { trackSearch._lastInput = t; trackSearch._retries = 0; }
+  if (!f && typeof PDB.pullNow === 'function' && (trackSearch._retries || 0) < 2) {
+    /* отправление может лежать в облаке — подтягиваем и проверяем ещё раз (не более 2 попыток) */
+    trackSearch._retries = (trackSearch._retries || 0) + 1;
+    PDB.pullNow();
+    setTimeout(function () { trackSearch(); }, 700);
+    return;
+  }
+  trackSearch._retries = 0;
+  if (!f) {
+    const sent = loadJSON('rpo_gibdd_sent', []);
+    const sl = sent.filter(function (x) { return x && !x.deleted && x.track === t; }).pop();
+    if (sl) {
+      const b = (PDB.branches() || []).find(function (x) { return x && x.index === sl.dest; });
+      area.innerHTML = '<div class="action-card" style="margin-top:4px;">'
+        + '<div class="card-title">Отправление ' + escapeHtml(t) + '</div>'
+        + '<div style="color:#6b7280;">Создано в ГИБДД ' + escapeHtml(sl.date || '') + ' и передано в отделение: <b>' + escapeHtml(b ? (b.name || sl.dest) : (sl.dest || '—')) + '</b>.</div>'
+        + '<div style="margin-top:8px;color:#6b7280;">В базах отделений пока не найдено — дождитесь синхронизации и повторите проверку.</div></div>';
+      return;
+    }
+    area.innerHTML = '<div style="color:#6b7280;margin-top:10px;">Отправление с треком «' + escapeHtml(t) + '» не найдено ни в одном отделении.</div>';
+    return;
+  }
+  const r = f.rec;
+  const st = r.status || 'new';
+  const SC = {
+    'new': ['#e5e7eb', '#1a252f', 'Оформлено'],
+    'at-office': ['#3b82f6', '#fff', 'Принято в отделении'],
+    'in-transit': ['#f59e0b', '#fff', 'В пути'],
+    'delivery': ['#f97316', '#fff', 'В доставке'],
+    'delivered': ['#059669', '#fff', 'Доставлено'],
+    'returned': ['#ef4444', '#fff', 'Возврат'],
+    'archived': ['#9ca3af', '#fff', 'Архив']
+  };
+  const sc = SC[st] || SC['new'];
+  const rows = [
+    ['Тип', r.type || '—'],
+    ['Получатель', r.recipient || '—'],
+    ['Адрес', r.address || '—'],
+    ['Сейчас находится', f.branch],
+    ['Оформлено', r.date || '—'],
+    ['Отправлено', r.dateSent || '—'],
+    ['Принято', r.dateAccepted ? (r.dateAccepted + (r.regNum ? ' · рег. № ' + r.regNum : '')) : '—'],
+    ['Доставлено', r.dateDelivered || r.deliveredDate || '—']
+  ];
+  area.innerHTML = '<div class="action-card" style="margin-top:4px;">'
+    + '<div class="card-title">Отправление ' + escapeHtml(t) + '</div>'
+    + '<div style="margin-bottom:12px;"><span style="padding:5px 12px;border-radius:20px;font-size:.85rem;font-weight:700;display:inline-block;background:' + sc[0] + ';color:' + sc[1] + '">' + sc[2] + '</span></div>'
+    + rows.map(function (x) {
+        return '<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #e5e7eb;">'
+          + '<span style="color:#6b7280;">' + x[0] + '</span><b style="text-align:right;">' + escapeHtml(String(x[1] || '—')) + '</b></div>';
+      }).join('')
+    + '</div>';
+}
 
 function loadData() {
   gList = loadJSON(GIBDD_PENDING_KEY, []);
