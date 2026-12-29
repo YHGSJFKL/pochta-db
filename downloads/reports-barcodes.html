@@ -146,7 +146,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=28"></script>
+<script src="pochta-db.js?v=29"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -263,7 +263,7 @@ function printAll() {
     + '</style></head><body><div class="grid">'
     + items.map(function(i) {
         return '<div class="cell"><div class="lbl">' + escapeHtml(i.label) + '</div>'
-          + code39Svg(i.text, { module: 1.4, height: 100, fontSize: 12 })
+          + code39Svg(i.text, { module: 1.2, height: 30, fontSize: 10 })
           + '</div>';
       }).join('')
     + '</div></body></html>');
