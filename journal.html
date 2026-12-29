@@ -150,7 +150,7 @@ tbody tr:hover { background: #f9fafb; }
   <div class="journal-count" id="journalCount"></div>
 </main>
 
-<script src="pochta-db.js?v=22"></script>
+<script src="pochta-db.js?v=23"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -321,7 +321,7 @@ function printRpo(track) {
     + '<tr><td class="label">Оплата</td><td>' + escapeHtml(r.payment || '—') + ', ' + escapeHtml(r.amount || '—') + '</td></tr>'
     + '<tr><td class="label">Статус</td><td>' + st[0] + '</td></tr>'
     + '</table>'
-    + '<div style="text-align:center">' + code39Svg(r.track, { narrow: 2, height: 52 }) + '</div>'
+    + '<div style="text-align:center">' + code39Svg(r.track, { narrow: 2, height: 30 }) + '</div>'
     + '<div class="sign"><div>Оператор<div class="line"></div></div><div>Клиент<div class="line"></div></div></div>'
     + '</body></html>');
   w.document.close();
