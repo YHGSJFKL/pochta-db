@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Штрих-коды — Почта ДБ</title>
@@ -146,7 +148,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=26"></script>
+<script src="pochta-db.js?v=29"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
@@ -263,7 +265,7 @@ function printAll() {
     + '</style></head><body><div class="grid">'
     + items.map(function(i) {
         return '<div class="cell"><div class="lbl">' + escapeHtml(i.label) + '</div>'
-          + code39Svg(i.text, { module: 1.4, height: 100, fontSize: 12 })
+          + code39Svg(i.text, { module: 1.2, height: 30, fontSize: 10 })
           + '</div>';
       }).join('')
     + '</div></body></html>');
