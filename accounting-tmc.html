@@ -304,8 +304,8 @@ input:focus, textarea:focus {
     // Отрисовка списка товаров
     function cleanDraftStale() {
       /* Черновик коробки не должен содержать товары, которых больше нет
-         на складе (удалены или уже ушли в другую коробку) — иначе
-         «ОМЕГА 3» висит в черновике вечно. Вызывается при каждой перерисовке. */
+         на складе (удалены — deleted=true). Товары В САМОМ черновике
+         не трогаем: они имеют inBox=true и это нормально. */
       try {
         const d = getDraft();
         if (!d.items || !d.items.length) return;
@@ -314,7 +314,7 @@ input:focus, textarea:focus {
         d.items = d.items.filter(it => {
           if (!it) { changed = true; return false; }
           const p = fresh.find(x => x.barcode === it.barcode && !x.deleted);
-          if (!p || p.inBox) { changed = true; return false; }
+          if (!p) { changed = true; return false; }
           return true;
         });
         if (changed) { saveDraft(d); } /* очищенный черновик сразу сохраняется */
