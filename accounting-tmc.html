@@ -245,7 +245,7 @@ input:focus, textarea:focus {
     </div>
   </main>
 
-  <script src="pochta-db.js?v=29"></script>
+  <script src="pochta-db.js?v=32"></script>
 <script>
     function showToast(msg) {
       let t = document.getElementById('toast');
@@ -422,6 +422,18 @@ input:focus, textarea:focus {
       boxes = getBoxes();
       boxes.push(box);
       saveBoxes(boxes);
+      /* Товары, ушедшие в отправленную коробку, покидают базу отправителя:
+         список очищается сразу (больше не висит «ОМЕГА 3»), а сам товар
+         «приедет» к получателю при приёмке коробки */
+      try {
+        const fp = getProducts();
+        d.items.forEach(it => {
+          const p = fp.find(x => x.barcode === it.barcode && !x.deleted);
+          if (p) p.deleted = true;
+        });
+        saveProducts(fp);
+        products = getProducts();
+      } catch (ePr) {}
       try {
         const key = 'br' + dest + '_db_tmc_incoming_v1';
         const finish = function () {
@@ -748,11 +760,9 @@ input:focus, textarea:focus {
       renderProductsList();
       renderCart();
       // Поллинг: перечитываем базу, чтобы изменения с других устройств появлялись сами.
-      // Каждый третий тик — доскачка облака: входящие коробки точно подтянутся.
-      let pollN = 0;
+      // Доскачку облака делаем КАЖДЫЙ тик: пришедшая коробка появится в пределах секунды-двух.
       setInterval(function () {
-        pollN++;
-        if (PDB.pullNow && pollN % 3 === 0) { try { PDB.pullNow(); } catch (ePull) {} }
+        if (PDB.pullNow) { try { PDB.pullNow(); } catch (ePull) {} }
         /* отправленные коробки: если получатель принял или отказался — снимаем товары с «в коробке» один раз */
         const arr = getBoxes();
         let rec = false;
@@ -762,8 +772,9 @@ input:focus, textarea:focus {
             b.recovered = true;
             const fp = getProducts();
             (b.items || []).forEach(it => {
-              const p = fp.find(x => x.barcode === it.barcode && !x.deleted);
-              if (p) p.inBox = false;
+              let p = fp.find(x => x.barcode === it.barcode && !x.deleted);
+              if (!p) p = fp.find(x => x.barcode === it.barcode && x.deleted); /* товар был убран при отправке коробки — воскрешаем */
+              if (p) { p.deleted = false; p.inBox = false; }
             });
             saveProducts(fp);
           }
@@ -779,6 +790,17 @@ input:focus, textarea:focus {
           renderProductsList();
         }
       }, 3000);
+      /* Мгновенная реакция: если в этом же браузере другая вкладка изменила базу
+         или окно снова стало активным после фоновой паузы — перечитываем сразу */
+      window.addEventListener('storage', function () {
+        try { products = getProducts(); boxes = getBoxes(); renderProductsList(); } catch (eSt) {}
+      });
+      window.addEventListener('focus', function () {
+        try {
+          if (PDB.pullNow) { PDB.pullNow(); }
+          products = getProducts(); boxes = getBoxes(); renderProductsList();
+        } catch (eF) {}
+      });
     </script>
     <div class="modal-overlay" id="sendBoxModal">
   <div class="modal">
