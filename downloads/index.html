@@ -302,22 +302,7 @@ header, main { position: relative; z-index: 1; }
   </div>
 </div>
 
-<script src="pochta-db.js?v=33"></script>
-<script>
-/* временная диагностика облака: состояние синхронизации в заголовке вкладки */
-setInterval(function () {
-  try {
-    var s = PDB.syncState();
-    var t = 'ОБЛ[' + (s.branch || 'нет') + ']: ';
-    if (!s.ready) t += 'не настроено';
-    else if (s.pushErr) t += 'не выгружено: ' + s.dirty + ' · ' + s.pushErr;
-    else if (s.pullErr) t += 'не обновляется · ' + s.pullErr;
-    else if (!s.pullOk) t += 'первичная загрузка…';
-    else t += 'синхронизировано';
-    document.title = t;
-  } catch (e) { document.title = 'ОБЛ: ошибка ' + (e && e.message); }
-}, 2000);
-</script>
+<script src="pochta-db.js?v=34"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
