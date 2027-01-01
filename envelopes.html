@@ -139,7 +139,12 @@ function printHtml(title, html) {
 
 const SIZES = { '114x162': [114, 162], '162x229': [162, 229] };
 const STICKER_KEY = 'db_env_sticker';
-let sticker = PDB.load(STICKER_KEY, '');
+let sticker = (function () {
+  var v = PDB.load(STICKER_KEY, null);
+  if (typeof v === 'string') return { data: v }; /* старый формат — просто строка */
+  if (!v || typeof v !== 'object') return { data: '' };
+  return v.deleted ? { data: '', deleted: true } : v;
+})();
 
 function currentSize() { return SIZES[document.getElementById('envSize').value] || SIZES['114x162']; }
 function fitLayout(W, H) {
@@ -169,8 +174,9 @@ function linesBlock(label, value, nLines) {
 function envHtml(W, H, rot) {
   const f = fieldsFilled();
   const stickerH = Math.round(H * 0.38);
-  const stickerHtml = sticker
-    ? '<div class="e-sticker" style="height:' + stickerH + 'mm;"><img src="' + sticker + '" alt=""></div>'
+  const sd = (sticker && sticker.data) || '';
+  const stickerHtml = sd
+    ? '<div class="e-sticker" style="height:' + stickerH + 'mm;"><img src="' + sd + '" alt=""></div>'
     : '<div class="e-stamp"></div>';
   const senderTop = 10; /* наклейка — поверх, данные и полоски не сдвигаются */
   const senderLeft = 10;
@@ -228,8 +234,8 @@ function printEnvelopes() {
   printHtml('Конверты', '<style>' + envCss() + '</style>' + body);
 }
 function removeSticker() {
-  sticker = '';
-  PDB.save(STICKER_KEY, null);
+  sticker = { data: '', deleted: true }; /* tombstone — наклейка не вернётся из облака */
+  PDB.save(STICKER_KEY, sticker);
   document.getElementById('stickerFile').value = '';
   renderPreview();
   showToast('Наклейка убрана');
@@ -239,7 +245,7 @@ document.getElementById('stickerFile').addEventListener('change', function(e) {
   if (!file) return;
   const fr = new FileReader();
   fr.onload = function() {
-    sticker = fr.result;
+    sticker = { data: fr.result };
     try { PDB.save(STICKER_KEY, sticker); } catch (err) { showToast('Изображение слишком большое, не сохранилось'); }
     renderPreview();
   };
