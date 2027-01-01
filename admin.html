@@ -183,7 +183,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
-function saveJSON(key, val) { PDB.save(key, val); }
+function saveJSON(key, val) { PDB.save(key, val); if (PDB.pushNow) PDB.pushNow(); /* изменения админ-настройек уходят в облако мгновенно */ }
 function escapeHtml(s) {
   return (s === null || s === undefined ? '' : String(s))
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
