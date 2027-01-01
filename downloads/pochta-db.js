@@ -18,6 +18,15 @@ var PDB_CONFIG = {
   pushDebounce: 400
 };
 (function () {
+  /* Лечебная ссылка: ?apikey=...&url=... — восстанавливает повреждённый
+     конфиг облака в localStorage и убирает параметры из адресной строки */
+  try {
+    var qs = new URLSearchParams(location.search), qk = qs.get('apikey'), qu = qs.get('url');
+    if (qk && qu) {
+      try { localStorage.setItem('pdb_config', JSON.stringify({ url: qu, key: qk })); } catch (eSet) {}
+      try { location.replace(location.pathname); } catch (eRel) {}
+    }
+  } catch (eQ) {}
   var sc = null;
   try { sc = JSON.parse(localStorage.getItem('pdb_config') || 'null'); } catch (e) {}
   if (sc && sc.url && sc.key) { PDB_CONFIG.url = sc.url; PDB_CONFIG.key = sc.key; }
