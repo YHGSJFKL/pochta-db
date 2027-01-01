@@ -247,7 +247,7 @@ function refreshData() {
   });
   couriers = normalizeCouriers(readJson(COURIERS_KEY, [])).filter(function (c) { return !c.deleted; });
   publications = readJson(PUBLICATIONS_KEY, null) || DEFAULT_PUBS.slice();
-  subscribers = readJson(SUBSCRIBERS_KEY, []).map(function(s) {
+  subscribers = readJson(SUBSCRIBERS_KEY, []).filter(function(s) { return s && !s.deleted; }).map(function(s) {
     return { id: s.id || 'S' + Math.random().toString(36).slice(2, 10), fio: s.fio || s.name || '', addr: s.addr || s.address || '', pub: s.pub || '' };
   });
 }
