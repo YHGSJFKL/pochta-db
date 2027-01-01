@@ -311,11 +311,10 @@ input:focus, textarea:focus {
         if (!d.items || !d.items.length) return;
         const fresh = getProducts();
         let changed = false;
-        d.items = d.items.filter(it => {
-          if (!it) { changed = true; return false; }
+        d.items.forEach(it => {
+          if (!it) { changed = true; return; }
           const p = fresh.find(x => x.barcode === it.barcode && !x.deleted);
-          if (!p) { changed = true; return false; }
-          return true;
+          if (!p && !it.deleted) { changed = true; it.deleted = true; } /* tombstone — не вернётся из облака */
         });
         if (changed) { saveDraft(d); } /* очищенный черновик сразу сохраняется */
       } catch (eC) {}
@@ -359,13 +358,19 @@ input:focus, textarea:focus {
       const d = getDraft();
       const fresh = getProducts();
       const ex = fresh.find(x => x.barcode === barcode && !x.deleted);
-      if (ex && ex.qty > 0) {
+      const tom = d.items.find(x => x && x.deleted && x.barcode === barcode);
+      if (tom) {
+        tom.deleted = false; /* воскрешаем надгробие — тот же товар вернулся в коробку */
+        tom.name = ex ? ex.name : name;
+        tom.qty = ex ? ex.qty : qty;
+        tom.price = ex ? ex.price : price;
+      } else if (ex && ex.qty > 0) {
         ex.inBox = true; /* товар целиком уходит в коробку — из списков исчезает */
-        d.items.push({ name: ex.name, barcode, qty: ex.qty, price: ex.price });
+        d.items.push({ name: ex.name, barcode, qty: ex.qty, price: ex.price, deleted: false });
       } else {
         if (ex) { ex.inBox = true; }
         else { fresh.push({ name, barcode, qty: qty, price: price, inBox: true }); }
-        d.items.push({ name, barcode, qty, price });
+        d.items.push({ name, barcode, qty, price, deleted: false });
       }
       saveProducts(fresh);
       products = fresh;
@@ -389,8 +394,8 @@ input:focus, textarea:focus {
         if (p) p.inBox = false; /* товар вернулся из коробки в списки */
         saveProducts(fresh);
         products = fresh;
+        it.deleted = true; /* tombstone — после синхронизации не вернётся из облака */
       }
-      d.items.splice(i, 1);
       saveDraft(d);
       renderProductsList();
     }
@@ -399,28 +404,30 @@ input:focus, textarea:focus {
       const area = document.getElementById('draft-area');
       if (!area) return;
       const d = getDraft();
-      if (!d.items.length) {
+      const live = (d.items || []).map(function (x, ix) { return { x: x, ix: ix }; }).filter(function (o) { return o.x && !o.x.deleted; });
+      if (!live.length) {
         area.innerHTML = '<div style="color:#6b7280;font-size:.9rem;">Коробка пуста — добавьте товары выше.</div>';
         return;
       }
-      area.innerHTML = d.items.map((i, ix) =>
+      area.innerHTML = live.map((o) =>
         `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed #d1d5db;">
-          <div><b>${i.name}</b><br><small style="color:#6b7280;">ШК: ${i.barcode} · ${i.qty} шт. · ${i.price} ₽</small></div>
-          <button class="mini-btn mini-btn-delete" onclick="removeDraftItem(${ix})">✕</button>
+          <div><b>${o.x.name}</b><br><small style="color:#6b7280;">ШК: ${o.x.barcode} · ${o.x.qty} шт. · ${o.x.price} ₽</small></div>
+          <button class="mini-btn mini-btn-delete" onclick="removeDraftItem(${o.ix})">✕</button>
         </div>`).join('');
     }
 
     // Отправка коробки: товары уходят в «отправленные», но ещё не в продажу
     function sendBox() {
       const d = getDraft();
-      if (!d.items.length) { alert('Коробка пуста — добавьте товары'); return; }
+  if (!items.some(function (x) { return x && !x.deleted; })) { alert('Коробка пуста — добавьте товары'); return; }
       const sel = document.getElementById('sendBoxBranchSel');
       const brs = (PDB.branches() || []).filter(b => b && !b.deleted && b.index !== PDB.branch());
       sel.innerHTML = brs.length
         ? brs.map(b => '<option value="' + b.index + '">' + (b.name || ('ОПС ' + b.index)) + ' · ' + b.index + '</option>').join('')
         : '<option value="">— отделений нет —</option>';
-      const total = d.items.reduce((s, i) => s + i.qty * i.price, 0);
-      document.getElementById('sendBoxInfo').innerHTML = 'Позиций: <b>' + d.items.length + '</b> · На сумму: <b>' + total + ' ₽</b>';
+      const liveIt = d.items.filter(x => x && !x.deleted);
+      const total = liveIt.reduce((s, i) => s + i.qty * i.price, 0);
+      document.getElementById('sendBoxInfo').innerHTML = 'Позиций: <b>' + liveIt.length + '</b> · На сумму: <b>' + total + ' ₽</b>';
       document.getElementById('sendBoxModal').style.display = 'flex';
     }
     function closeSendBoxModal() {
@@ -428,13 +435,14 @@ input:focus, textarea:focus {
     }
     function doSendBox() {
       const d = getDraft();
+      const liveIt = (d.items || []).filter(x => x && !x.deleted);
       const dest = document.getElementById('sendBoxBranchSel').value;
-      if (!d.items.length) { closeSendBoxModal(); return; }
+      if (!liveIt.length) { closeSendBoxModal(); return; }
       if (!dest) { showToast('Выберите отделение-получателя'); return; }
       const box = {
         id: 'BOX' + Date.now(),
         date: new Date().toLocaleString('ru-RU'),
-        items: d.items,
+        items: liveIt,
         status: 'sent',
         toBranch: dest,
         fromBranch: PDB.branch()
@@ -447,7 +455,7 @@ input:focus, textarea:focus {
          «приедет» к получателю при приёмке коробки */
       try {
         const fp = getProducts();
-        d.items.forEach(it => {
+        liveIt.forEach(it => {
           const p = fp.find(x => x.barcode === it.barcode && !x.deleted);
           if (p) p.deleted = true;
         });
@@ -468,7 +476,11 @@ input:focus, textarea:focus {
         if (PDB.pullNow) PDB.pullNow().then(finish).catch(finish);
         else finish();
       } catch (e) {}
-      saveDraft({ items: [] });
+      try {
+        const dr = getDraft();
+        dr.items.forEach(function (it2) { if (it2 && !it2.deleted) it2.deleted = true; }); /* tombstone — не вернётся из облака */
+        saveDraft(dr);
+      } catch (eDr) {}
       closeSendBoxModal();
       products = getProducts();
       renderProductsList();
