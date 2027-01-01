@@ -226,26 +226,29 @@ function addFromDb() {
   addItem(v, v);
 }
 function addItem(text, label) {
-  if (items.some(function(i) { return i.text === text; })) { showToast('Уже в списке'); return; }
-  items.unshift({ id: 'B' + Date.now() + Math.floor(Math.random() * 1000), text: text, label: label || text });
+  if (items.some(function(i) { return i && !i.deleted && i.text === text; })) { showToast('Уже в списке'); return; }
+  items.unshift({ id: 'B' + Date.now() + Math.floor(Math.random() * 1000), text: text, label: label || text, deleted: false });
   saveJSON(LIST_KEY, items);
   render();
 }
 function removeItem(id) {
-  items = items.filter(function(i) { return i.id !== id; });
+  const it = items.find(function(i) { return i.id === id; });
+  if (it) it.deleted = true; /* tombstone — после синхронизации не вернётся из облака */
   saveJSON(LIST_KEY, items);
   render();
 }
 function clearList() {
-  if (!items.length) return;
+  if (!items.some(function(i) { return i && !i.deleted; })) return;
   if (!confirm('Очистить список печати?')) return;
-  items = []; saveJSON(LIST_KEY, items); render();
+  items.forEach(function(i) { if (i && !i.deleted) i.deleted = true; }); /* tombstone */
+  saveJSON(LIST_KEY, items); render();
 }
 function render() {
-  document.getElementById('listCount').textContent = items.length;
-  document.getElementById('bcList').innerHTML = items.length === 0
+  const live = items.filter(function(i) { return i && !i.deleted; });
+  document.getElementById('listCount').textContent = live.length;
+  document.getElementById('bcList').innerHTML = live.length === 0
     ? '<div class="drawer-empty" style="border:none;">Список пуст — добавьте отправления из базы или введите код вручную</div>'
-    : items.map(function(i) {
+    : live.map(function(i) {
         return '<div class="bc-item"><button class="bc-remove" onclick="removeItem(\'' + i.id + '\')">&times;</button>'
           + '<div class="bc-label">' + escapeHtml(i.label) + '</div>'
           + code39Svg(i.text, { narrow: 1.6, height: 30, fontSize: 11 })
@@ -253,7 +256,8 @@ function render() {
       }).join('');
 }
 function printAll() {
-  if (items.length === 0) { showToast('Список печати пуст'); return; }
+  const live = items.filter(function(i) { return i && !i.deleted; });
+  if (live.length === 0) { showToast('Список печати пуст'); return; }
   const w = openPrintWindow();
   w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Штрих-коды</title><style>'
     + '@page { size: A4 portrait; margin: 10mm; }'
@@ -263,7 +267,7 @@ function printAll() {
     + '.cell .lbl{font-size:9px;color:#444;margin-bottom:2mm;word-break:break-all;}'
     + '.cell svg{max-width:100%;height:auto;}'
     + '</style></head><body><div class="grid">'
-    + items.map(function(i) {
+    + live.map(function(i) {
         return '<div class="cell"><div class="lbl">' + escapeHtml(i.label) + '</div>'
           + code39Svg(i.text, { module: 1.2, height: 30, fontSize: 10 })
           + '</div>';
