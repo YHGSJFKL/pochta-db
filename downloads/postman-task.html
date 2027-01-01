@@ -299,11 +299,28 @@ function removeAssignment(track) {
   saveJSON(ASSIGN_KEY, assignments);
   render();
 }
+function cleanTaskStale() {
+  /* Пункт списка сканирования не должен висеть вечно: если отправления больше нет
+     в журнале РПО (удалено или не существует) либо оно уже уехало/доставлено/возвращено —
+     помечаем надгробием, и синхронизация вычистит его у всех устройств */
+  try {
+    if (!scanned.length || !master.length) return;
+    const GONE = ['in-transit', 'delivered', 'returned', 'archived'];
+    let changed = false;
+    scanned.forEach(function (p) {
+      if (!p || p.deleted) return;
+      const m = master.find(function (r) { return r.track === p.track && r && !r.deleted; });
+      if (!m || GONE.indexOf(m.status) !== -1) { p.deleted = true; changed = true; }
+    });
+    if (changed) saveJSON(PENDING_KEY, scanned);
+  } catch (e) {}
+}
 function render() {
   master = loadJSON(MASTER_KEY, []);
   assignments = loadJSON(ASSIGN_KEY, []);
   couriers = normalizeCouriers(loadJSON(COURIERS_KEY, [])).filter(function (c) { return !c.deleted; });
   renderCouriers();
+  cleanTaskStale();
   const live = scanned.filter(function(p) { return p && !p.deleted; });
   document.getElementById('scanCount').textContent = live.length;
   function currentStatus(track) {
