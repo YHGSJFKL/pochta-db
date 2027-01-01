@@ -197,7 +197,7 @@ tbody tr:hover { background: #f9fafb; }
 
 <div class="toast" id="toast"></div>
 
-<script src="pochta-db.js?v=29"></script>
+<script src="pochta-db.js?v=32"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
@@ -503,10 +503,12 @@ function printGibddForm() {
 
 function confirmFinish() {
   const idx = document.getElementById('fmIndex').value.trim();
-  if (!idx) { showToast('Введите индекс отделения'); return; }
+  const hintEl = document.getElementById('fmHint');
+  function fmError(msg) { if (hintEl) { hintEl.textContent = msg; hintEl.style.color = '#ef4444'; } showToast(msg); }
+  if (!idx) { fmError('Введите индекс отделения'); return; }
   const b = PDB.branches().find(function (x) { return x.index === idx; });
-  if (!b) { showToast('Отделение с индексом ' + idx + ' не найдено'); return; }
-  if (idx === (PDB.branch() || '')) { showToast('Это текущее отделение — отправления уже в его базе'); return; }
+  if (!b) { fmError('Отделение с индексом ' + idx + ' не найдено'); return; }
+  if (idx === (PDB.branch() || '')) { fmError('Это текущее отделение (' + idx + ') — отправить некуда. Приёмку открывайте в ДРУГОЙ вкладке.'); return; }
   if (finishFormId === null) finishFormId = buildFormId();
   const fid = finishFormId;
   const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -517,6 +519,7 @@ function confirmFinish() {
     forms.push({ id: fid, unified: true, gibdd: true, date: todayStr(), from: 'ГИБДД · ' + branchTitle(),
       items: gList.map(function (p) { return { track: p.track, type: p.type }; }) });
     saveJSON(FORMS_KEY, forms);
+    PDB.pushNow(); /* форма уходит в облако вместе с отправлениями — без ожидания debounce */
   }
 
   /* 2. Записи отправлений — в базу выбранного отделения, статус «В пути» */
@@ -549,6 +552,7 @@ function confirmFinish() {
     });
   }
   PDB.saveForeign(pk, targetPending);
+  PDB.pushNow(); /* финальный толчок: РПО + шторка + форма уходят в облако одним пакетом */
 
   /* 4. Локальный лог отправки */
   sentLog = loadJSON('rpo_gibdd_sent', []);
@@ -557,6 +561,7 @@ function confirmFinish() {
     sentLog.unshift({ track: p.track, type: p.type, recipient: p.recipient || '', branchIdx: idx, date: todayStr(), time: nowTime });
   });
   saveJSON('rpo_gibdd_sent', sentLog);
+  PDB.pushNow(); /* лог отправки — сразу в облако, для диагностики */
 
   gList = [];
   saveList();
