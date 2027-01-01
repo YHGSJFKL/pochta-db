@@ -943,28 +943,39 @@ var PDB = (function () {
         var arr = msgs().filter(pairFilter).sort(function (x, y) { return x.ts - y.ts; });
         /* открытый чат = прочитанный: счётчик на значке показывается только для непрочитанного */
         markSeen(arr.filter(function (m) { return m && !m.deleted && m.from !== b; }).map(function (m) { return m.id; }));
+        /* сигнатура списка: если не менялась — DOM не перестраиваем и не трогаем прокрутку,
+           чтобы можно было спокойно листать историю чата */
+        var sig = arr.map(function (m) { return (m && m.id ? m.id : '') + ':' + (m && m.deleted ? 1 : 0); }).join(',');
+        var chatChanged = render._chat !== currentChat;
         if (!arr.length) {
-          log.innerHTML = '<div class="msg-empty">В этом чате сообщений нет.<br>Выберите адресата и напишите первым.</div>';
+          if (sig !== render._sig) log.innerHTML = '<div class="msg-empty">В этом чате сообщений нет.<br>Выберите адресата и напишите первым.</div>';
         } else {
           var admAdmin = ((b === '192000') || isAdminBranch()) && currentChat === 'admin';
           inp.disabled = !!admAdmin;
           inp.placeholder = admAdmin ? 'Ответьте, выбрав отделение в списке выше' : 'Текст сообщения\u2026';
-          var html = '';
-          arr.forEach(function (m) {
-            var me = m.from === b;
-            var who = me ? 'Вы \u00b7 отделение ' + b
-              : (admAdmin ? 'Отделение ' + m.from
-              : (currentChat === 'ALL' ? 'Администрация \u00b7 всем' : (m.from === 'admin' ? 'Администрация' : 'Отделение ' + m.from)));
-            var del = me ? '<button class="msg-del" title="Удалить" data-id="' + esc(m.id) + '">&times;</button>' : '';
-            html += '<div class="msg-bubble ' + (me ? 'me' : 'them') + '">'
-              + del
-              + '<div class="msg-who">' + esc(who) + '</div>'
-              + esc(m.text)
-              + '<span class="msg-time">' + timeStr(m.ts) + '</span></div>';
-          });
-          log.innerHTML = html;
-          log.scrollTop = log.scrollHeight;
+          if (sig !== render._sig) {
+            var html = '';
+            arr.forEach(function (m) {
+              var me = m.from === b;
+              var who = me ? 'Вы \u00b7 отделение ' + b
+                : (admAdmin ? 'Отделение ' + m.from
+                : (currentChat === 'ALL' ? 'Администрация \u00b7 всем' : (m.from === 'admin' ? 'Администрация' : 'Отделение ' + m.from)));
+              var del = me ? '<button class="msg-del" title="Удалить" data-id="' + esc(m.id) + '">&times;</button>' : '';
+              html += '<div class="msg-bubble ' + (me ? 'me' : 'them') + '">'
+                + del
+                + '<div class="msg-who">' + esc(who) + '</div>'
+                + esc(m.text)
+                + '<span class="msg-time">' + timeStr(m.ts) + '</span></div>';
+            });
+            /* автопрокрутка вниз — только когда чат только что открыт/сменён или пользователь и так внизу:
+             ранние версии тащили в конец при каждом опросе, мешая листать */
+            var atBottom = (log.scrollHeight - log.scrollTop - log.clientHeight) < 80;
+            log.innerHTML = html;
+            if (chatChanged || !render._sig || atBottom) log.scrollTop = log.scrollHeight;
+          }
         }
+        render._sig = sig;
+        render._chat = currentChat;
         updateBadge();
       }
       log.addEventListener('click', function (ev) {
