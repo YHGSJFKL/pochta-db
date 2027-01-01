@@ -267,7 +267,7 @@ function addScan(raw) {
     showToast('Форма ' + val + ' не найдена в базе');
     return;
   }
-  if (scanned.some(function(p) { return p.track === val; })) { showToast('Уже в списке'); return; }
+  if (scanned.some(function(p) { return p && !p.deleted && p.track === val; })) { showToast('Уже в списке'); return; }
   const m = loadJSON(MASTER_KEY, []).find(function(r) { return r.track === val; });
   if (!m) { showToast('Трек ' + val + ' не найден в базе'); return; }
   if (m.status !== 'at-office') {
@@ -278,7 +278,7 @@ function addScan(raw) {
     showToast('Отправление уже передано почтальону');
     return;
   }
-  scanned.push({ track: val, type: m.type, recipient: m.recipient || '', address: m.address || '' });
+  scanned.push({ track: val, type: m.type, recipient: m.recipient || '', address: m.address || '', deleted: false });
   saveJSON(PENDING_KEY, scanned);
   render(); refocus();
 }
@@ -287,7 +287,8 @@ function refocus() {
   inp.value = ''; inp.focus();
 }
 function removeScanned(track) {
-  scanned = scanned.filter(function(p) { return p.track !== track; });
+  const p = scanned.find(function(x) { return x.track === track; });
+  if (p) p.deleted = true; /* tombstone — после синхронизации не вернётся из облака */
   saveJSON(PENDING_KEY, scanned);
   render();
 }
@@ -303,7 +304,8 @@ function render() {
   assignments = loadJSON(ASSIGN_KEY, []);
   couriers = normalizeCouriers(loadJSON(COURIERS_KEY, [])).filter(function (c) { return !c.deleted; });
   renderCouriers();
-  document.getElementById('scanCount').textContent = scanned.length;
+  const live = scanned.filter(function(p) { return p && !p.deleted; });
+  document.getElementById('scanCount').textContent = live.length;
   function currentStatus(track) {
     const m = master.find(function(r) { return r.track === track; });
     return m ? m.status : '';
@@ -330,9 +332,9 @@ function render() {
           + '<td class="action-cell" style="text-align:right;"><button type="button" title="Удалить" onclick="removeAssignment(\'' + a.track + '\')">🗑️</button></td></tr>';
       }).join('');
 
-  document.getElementById('drawerList').innerHTML = scanned.length === 0
+  document.getElementById('drawerList').innerHTML = live.length === 0
     ? '<div class="drawer-empty">Сканируйте отправления со статусом «В отделении»,<br>затем выберите почтальона</div>'
-    : scanned.map(function(p) {
+    : live.map(function(p) {
         const a = assignments.find(function(x) { return x.track === p.track && x.status === 'delivery'; });
         return '<div class="drawer-card ' + (a ? 'grey' : '') + '">'
           + '<div class="dc-top"><div class="reg-num">&mdash;</div>'
@@ -356,12 +358,13 @@ function noticeCardHtml(a) {
     + '</div>';
 }
 function openHandover() {
-  if (scanned.length === 0) { showToast('Список сканирований пуст'); return; }
+  const live = scanned.filter(function(p) { return p && !p.deleted; });
+  if (live.length === 0) { showToast('Список сканирований пуст'); return; }
   const courier = document.getElementById('courierSelect').value;
   if (!courier) { showToast('Выберите почтальона'); return; }
-  document.getElementById('hvCount').textContent = scanned.length;
+  document.getElementById('hvCount').textContent = live.length;
   document.getElementById('hvCourier').textContent = courier;
-  document.getElementById('hvList').innerHTML = scanned.map(function(p) {
+  document.getElementById('hvList').innerHTML = live.map(function(p) {
     const k = typeIcon(p.type);
     return '<div class="hv-row ' + k + '"><div class="hv-ico">' + iconSvg(k, 18) + '</div>'
       + '<div><div class="hv-track">' + escapeHtml(p.track) + '</div>'
@@ -375,8 +378,9 @@ function closeHandover() {
   document.getElementById('handoverModal').classList.remove('open');
 }
 function printHandoverNotices() {
-  if (scanned.length === 0) { showToast('Список сканирований пуст'); return; }
-  printNotices(scanned.slice());
+  const live = scanned.filter(function(p) { return p && !p.deleted; });
+  if (live.length === 0) { showToast('Список сканирований пуст'); return; }
+  printNotices(live);
   const go = document.getElementById('hvGo');
   if (go.disabled) showToast('Извещения напечатаны — можно передавать в доставку');
   go.disabled = false;
@@ -388,6 +392,7 @@ function confirmHandover() {
   const today = todayStr();
   const fresh = loadJSON(MASTER_KEY, []);
   scanned.forEach(function(p) {
+    if (!p || p.deleted) return;
     assignments = assignments.filter(function(a) { return !(a.track === p.track && a.status === 'assigned'); });
     assignments.push({
       track: p.track, recipient: p.recipient, address: p.address,
@@ -398,9 +403,10 @@ function confirmHandover() {
   });
   saveJSON(MASTER_KEY, fresh);
   saveJSON(ASSIGN_KEY, assignments);
-  const notices = scanned.slice();
-  saveJSON(PENDING_KEY, []);
-  scanned = [];
+  const notices = scanned.filter(function(p) { return p && !p.deleted; });
+  scanned.forEach(function(p) { if (p && !p.deleted) p.deleted = true; }); /* tombstone — не вернётся из облака */
+  saveJSON(PENDING_KEY, scanned);
+  scanned = scanned.filter(function(p) { return p && !p.deleted; });
   render();
   showToast('Передано в доставку: ' + notices.length);
 }
