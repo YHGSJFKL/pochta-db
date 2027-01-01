@@ -302,7 +302,27 @@ input:focus, textarea:focus {
     let cart = getCart();
 
     // Отрисовка списка товаров
+    function cleanDraftStale() {
+      /* Черновик коробки не должен содержать товары, которых больше нет
+         на складе (удалены или уже ушли в другую коробку) — иначе
+         «ОМЕГА 3» висит в черновике вечно. Вызывается при каждой перерисовке. */
+      try {
+        const d = getDraft();
+        if (!d.items || !d.items.length) return;
+        const fresh = getProducts();
+        let changed = false;
+        d.items = d.items.filter(it => {
+          if (!it) { changed = true; return false; }
+          const p = fresh.find(x => x.barcode === it.barcode && !x.deleted);
+          if (!p || p.inBox) { changed = true; return false; }
+          return true;
+        });
+        if (changed) { saveDraft(d); } /* очищенный черновик сразу сохраняется */
+      } catch (eC) {}
+    }
+
     function renderProductsList() {
+      cleanDraftStale();
       const container = document.getElementById('products-list');
       container.innerHTML = '';
       products.forEach((p, idx) => {
