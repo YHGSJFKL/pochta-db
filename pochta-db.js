@@ -377,6 +377,7 @@ var PDB = (function () {
       if (Array.isArray(rows)) {
         if (rows.length) applyRemote(rows);
         if (!lastSync) syncMissing(rows);
+        enforceLive();
       }
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
@@ -403,7 +404,7 @@ var PDB = (function () {
     (function step(ix) {
       if (ix >= chunks.length) { pushBusy = false; return; }
       var chunk = chunks[ix];
-      var q = chunk.map(function (k) { return '"' + k + '"'; }).join(',');
+      var q = '(' + chunk.map(function (k) { return '"' + k + '"'; }).join(',') + ')';
       remoteGet(null, '&key=in.' + encodeURIComponent(q)).then(function (rows) {
         var cloud = {};
         (Array.isArray(rows) ? rows : []).forEach(function (r) { if (r && r.key) cloud[r.key] = r.value; });
@@ -1091,6 +1092,10 @@ var PDB = (function () {
         }
         refresh();
         setInterval(refresh, 2000);
+        /* состояние облака дублируем в заголовок вкладки — видно всегда, даже из другой вкладки */
+        function titleSync() { try { document.title = txt.textContent; } catch (eT) {} }
+        titleSync();
+        setInterval(titleSync, 2000);
         return true;
       } catch (eS) { return false; }
     }
