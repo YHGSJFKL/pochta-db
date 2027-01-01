@@ -291,7 +291,7 @@ function searchKey() { return (document.getElementById('searchInput').value || '
 function renderList() {
   const q = searchKey();
   const list = subs.filter(function(s) {
-    return !q || (s.fio || '').toLowerCase().includes(q) || (s.pub || '').toLowerCase().includes(q);
+    return s && !s.deleted && (!q || (s.fio || '').toLowerCase().includes(q) || (s.pub || '').toLowerCase().includes(q));
   });
   document.getElementById('subList').innerHTML = list.length === 0
     ? '<div class="drawer-empty" style="border:none;">Подписок не найдено</div>'
@@ -307,7 +307,8 @@ function renderList() {
 }
 function deleteSub(id) {
   if (!confirm('Удалить подписку?')) return;
-  subs = subs.filter(function(s) { return s.id !== id; });
+  const s = subs.find(function(x) { return x.id === id; });
+  if (s) s.deleted = true; /* tombstone — после синхронизации не вернётся из облака */
   saveJSON(SUBS_KEY, subs);
   renderList();
 }
