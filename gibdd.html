@@ -380,10 +380,16 @@ function addToSend() {
   const sender = document.getElementById('gSender').value.trim() || 'ГИБДД';
   if (!/^\d{13}$/.test(track)) { showToast('Введите 13-значный трек-номер или нажмите «Сгенерировать»'); return; }
   if (!recipient) { showToast('Введите получателя'); return; }
-  if (gList.some(function(p) { return p.track === track; })) { showToast('Отправление уже в списке'); return; }
+  if (liveG().some(function(p) { return p.track === track; })) { showToast('Отправление уже в списке'); return; }
   const m = findTrackLocal(track);
   if (m && m.status !== 'delivered' && m.status !== 'archived') { showToast('Такой трек уже есть в журнале этого отделения'); return; }
-  gList.push({ track: track, type: type, recipient: recipient, address: address, sender: sender });
+  const tomb = gList.find(function(p) { return p.deleted && p.track === track; });
+  if (tomb) {
+    tomb.deleted = false; /* воскрешаем надгробие — тот же трек вернулся в список */
+    tomb.type = type; tomb.recipient = recipient; tomb.address = address; tomb.sender = sender;
+  } else {
+    gList.push({ track: track, type: type, recipient: recipient, address: address, sender: sender, deleted: false });
+  }
   saveList();
   rememberSender(sender);
   document.getElementById('gTrack').value = '';
@@ -393,17 +399,20 @@ function addToSend() {
   render();
 }
 function removeG(track) {
-  gList = gList.filter(function(p) { return p.track !== track; });
+  const p = gList.find(function(x) { return x.track === track; });
+  if (p) p.deleted = true; /* tombstone — после синхронизации не вернётся из облака */
   saveList();
   render();
   renderSend();
 }
 function clearSentRender() {}
+function liveG() { return gList.filter(function(p) { return p && !p.deleted; }); }
 function render() {
-  document.getElementById('gCount').textContent = gList.length;
-  document.getElementById('quickList').innerHTML = gList.length === 0
+  const live = liveG();
+  document.getElementById('gCount').textContent = live.length;
+  document.getElementById('quickList').innerHTML = live.length === 0
     ? '<div class="muted" style="text-align:center; padding:20px;">Список пока пуст — заполните форму и добавьте первое отправление</div>'
-    : gList.map(function(p, idx) {
+    : live.map(function(p, idx) {
         return '<div class="g-item" style="padding:8px 10px;">'
           + '<div class="g-num" style="font-size:.95rem;">' + (idx + 1) + '</div>'
           + '<div class="g-body"><div class="g-track" style="font-size:.9rem;">' + escapeHtml(p.track) + '</div>'
@@ -413,9 +422,10 @@ function render() {
   renderDatalist();
 }
 function renderSend() {
-  document.getElementById('sendList').innerHTML = gList.length === 0
+  const live = liveG();
+  document.getElementById('sendList').innerHTML = live.length === 0
     ? '<div class="empty-cell">Список на отправку пуст.<br>Добавьте отправления на вкладке «Создать РПО».</div>'
-    : gList.map(function(p, idx) {
+    : live.map(function(p, idx) {
         return '<div class="g-item">'
           + '<div class="g-num">' + (idx + 1) + '</div>'
           + '<div class="g-icon ' + typeIcon(p.type) + '">' + iconSvg(typeIcon(p.type), 22) + '</div>'
@@ -444,8 +454,8 @@ function renderSend() {
 
 let finishFormId = null;
 function openFinish() {
-  if (gList.length === 0) { showToast('Список отправки пуст'); return; }
-  document.getElementById('fmCount').textContent = gList.length;
+  if (liveG().length === 0) { showToast('Список отправки пуст'); return; }
+  document.getElementById('fmCount').textContent = liveG().length;
   document.getElementById('fmIndex').value = '';
   document.getElementById('fmHint').textContent = '';
   document.getElementById('finishModal').classList.add('open');
@@ -470,11 +480,11 @@ function buildFormId() {
 }
 
 function printGibddForm() {
-  if (gList.length === 0) { showToast('Список отправки пуст — нечего печатать'); return; }
+  if (liveG().length === 0) { showToast('Список отправки пуст — нечего печатать'); return; }
   if (finishFormId === null) finishFormId = buildFormId();
   const fid = finishFormId;
   const w = openPrintWindow();
-  let rows = gList.map(function(p) {
+  let rows = liveG().map(function(p) {
     return '<tr><td class="label">Трек</td><td><b class="mono">' + escapeHtml(p.track) + '</b>'
       + '<div class="bc">' + code39Svg(p.track, { narrow: 1.6, height: 30, fontSize: 10 }) + '</div>'
       + '<div><b>Кому:</b> ' + escapeHtml(p.recipient || '—')
@@ -492,7 +502,7 @@ function printGibddForm() {
     + '<h2>Сопроводительная форма ГИБДД</h2>'
     + '<div class="sub">Отправитель: ГИБДД · отделение ' + escapeHtml(branchTitle()) + ' · ' + todayStr() + '</div>'
     + rows
-    + '<div class="total">Итого отправлений: ' + gList.length + '</div>'
+    + '<div class="total">Итого отправлений: ' + liveG().length + '</div>'
     + '<div class="bc" style="margin-top:16px;"><div style="font-weight:bold;margin-bottom:6px;">Штрих-код формы (сканируется на приёме входящей почты)</div>'
     + code39Svg('PDBALL-' + fid, { narrow: 1.6, height: 32, fontSize: 11 })
     + '</div>'
@@ -517,7 +527,7 @@ function confirmFinish() {
   const forms = loadJSON(FORMS_KEY, []);
   if (!forms.some(function (f) { return String(f.id) === fid; })) {
     forms.push({ id: fid, unified: true, gibdd: true, date: todayStr(), from: 'ГИБДД · ' + branchTitle(),
-      items: gList.map(function (p) { return { track: p.track, type: p.type }; }) });
+      items: liveG().map(function (p) { return { track: p.track, type: p.type }; }) });
     saveJSON(FORMS_KEY, forms);
     PDB.pushNow(); /* форма уходит в облако вместе с отправлениями — без ожидания debounce */
   }
@@ -527,7 +537,7 @@ function confirmFinish() {
   let target = [];
   try { target = JSON.parse(localStorage.getItem(mk) || '[]'); } catch (e) { target = []; }
   if (!Array.isArray(target)) target = [];
-  gList.forEach(function (p) {
+  liveG().forEach(function (p) {
     if (target.some(function (r) { return r.track === p.track; })) return;
     target.unshift({
       track: p.track, type: p.type, sender: p.sender || 'ГИБДД', senderAddr: '',
@@ -548,7 +558,7 @@ function confirmFinish() {
   if (!targetPending.forms.some(function (f) { return String(f.formId) === fid; })) {
     targetPending.forms.push({
       formId: fid, unified: true, gibdd: true, type: 'Единая форма', from: 'ГИБДД · ' + branchTitle(),
-      items: gList.map(function (p) { return { track: p.track, type: p.type, accepted: false, regNum: null }; })
+      items: liveG().map(function (p) { return { track: p.track, type: p.type, accepted: false, regNum: null }; })
     });
   }
   PDB.saveForeign(pk, targetPending);
@@ -556,14 +566,14 @@ function confirmFinish() {
 
   /* 4. Локальный лог отправки */
   sentLog = loadJSON('rpo_gibdd_sent', []);
-  const count = gList.length;
-  gList.forEach(function (p) {
+  const count = liveG().length;
+  liveG().forEach(function (p) {
     sentLog.unshift({ track: p.track, type: p.type, recipient: p.recipient || '', branchIdx: idx, date: todayStr(), time: nowTime });
   });
   saveJSON('rpo_gibdd_sent', sentLog);
   PDB.pushNow(); /* лог отправки — сразу в облако, для диагностики */
 
-  gList = [];
+  gList.forEach(function (p) { if (p && !p.deleted) p.deleted = true; }); /* tombstone — не вернётся из облака */
   saveList();
   closeFinish();
   finishFormId = null;
