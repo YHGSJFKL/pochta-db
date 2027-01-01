@@ -169,11 +169,20 @@ var PDB = (function () {
     if (extra) for (var n in extra) h[n] = extra[n];
     return h;
   }
+  /* fetch с таймаутом 20с: зависший из-за обрыва сети запрос не должен вечно держать pushBusy */
+  function fetchT(u, opts) {
+    try {
+      var ac = new AbortController();
+      setTimeout(function () { try { ac.abort(); } catch (eA) {} }, 20000);
+      opts = opts || {}; opts.signal = ac.signal;
+    } catch (eNoAC) {}
+    return fetch(u, opts);
+  }
   function remoteGet(since, extra) {
     var u = cfg.url + '/rest/v1/' + cfg.table + '?select=key,value,updated_at';
     if (since) u += '&updated_at=gt.' + encodeURIComponent(since);
     if (extra) u += extra;
-    return fetch(u, { headers: headers() }).then(function (r) {
+    return fetchT(u, { headers: headers() }).then(function (r) {
       if (!r.ok) throw new Error('get ' + r.status);
       return r.json();
     });
@@ -189,7 +198,7 @@ var PDB = (function () {
       clean.push(it);
     });
     items = clean;
-    return fetch(cfg.url + '/rest/v1/' + cfg.table, {
+    return fetchT(cfg.url + '/rest/v1/' + cfg.table, {
       method: 'POST',
       headers: headers({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
       body: JSON.stringify(items)
@@ -199,7 +208,7 @@ var PDB = (function () {
       var chain = Promise.resolve();
       items.forEach(function (it) {
         chain = chain.then(function () {
-          return fetch(cfg.url + '/rest/v1/' + cfg.table, {
+          return fetchT(cfg.url + '/rest/v1/' + cfg.table, {
             method: 'POST',
             headers: headers({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
             body: JSON.stringify([it])
@@ -1036,6 +1045,13 @@ var PDB = (function () {
     setInterval(tryStart, 1500);
   })();
 
+  /* состояние облака: чип, заголовок вкладки и PDB.syncState берут отсюда.
+     Раньше чип вызывал несуществующую syncState() и вечно висел пустым — теперь функция настоящая */
+  function syncState() {
+    return { ready: ready, pullOk: pullOk, branch: branch(),
+      dirty: Object.keys(lsLoad('pdb_dirty', {})).length,
+      pullErr: pullErr, pushErr: pushErr };
+  }
   /* --- индикатор синхронизации: маленький чип в правом верхнем углу.
        Показывает состояние облака сразу, а не через неработающую приёмку --- */
   (function syncWidget() {
@@ -1219,11 +1235,7 @@ var PDB = (function () {
     takeWindow: takeWindow,
     touchWindow: touchWindow,
     pushNow: pushNow,
-    syncState: function () {
-      return { ready: ready, pullOk: pullOk, branch: branch(),
-        dirty: Object.keys(lsLoad('pdb_dirty', {})).length,
-        pullErr: pullErr, pushErr: pushErr };
-    },
+    syncState: syncState,
     barcodeSVG: barcodeSVG,
     C128_CODES: C128_CODES,
     deleteMsg: deleteMsg,
