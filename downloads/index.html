@@ -304,6 +304,16 @@ header, main { position: relative; z-index: 1; }
 
 <script src="pochta-db.js?v=35"></script>
 <script>
+/* живое меню: права доступа перечитываются из облака каждые 3с —
+   изменение в админ-настройках на одном ПК сразу видно на всех */
+setInterval(function () {
+  try {
+    var info = PDB.branchInfo();
+    if (info && typeof applyBranchUI === 'function') applyBranchUI(info);
+  } catch (e) {}
+}, 3000);
+</script>
+<script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
 function saveJSON(key, val) { PDB.save(key, val); }
