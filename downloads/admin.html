@@ -258,8 +258,7 @@ document.getElementById('nbCreate').addEventListener('click', function () {
     }
   }
   function create(withHash) {
-    var nb = { index: idx, name: name, features: {} };
-    if (isAdmin) nb.isAdmin = true;
+    var nb = { index: idx, name: name, features: {}, isAdmin: isAdmin };
     if (withHash) nb.pwdHash = withHash;
     /* если раньше это отделение удаляли — воскрешаем tombstone-запись, а не создаём дубль:
        иначе слияние в облаке сделает её удалённой заново */
@@ -319,10 +318,10 @@ document.getElementById('edSave').addEventListener('click', function () {
     for (var i = 0; i < arr.length; i++) {
       if (String(arr[i].index) !== editingIndex) continue;
       arr[i].name = document.getElementById('edName').value.trim();
-      if (clearPwd) delete arr[i].pwdHash;
+      if (clearPwd) arr[i].pwdHash = null; /* явное пустое значение — иначе слияние вернёт пароль из облака */
       else if (withHash) arr[i].pwdHash = withHash;
       if (isAdmin) arr[i].isAdmin = true;
-      else delete arr[i].isAdmin;
+      else arr[i].isAdmin = false; /* явное false — иначе слияние вернёт флаг из облака */
       var f = {};
       document.querySelectorAll('#editorGroups input[type="checkbox"]').forEach(function (cb) {
         if (cb.checked) f[cb.getAttribute('data-feat')] = true;
