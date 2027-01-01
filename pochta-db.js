@@ -363,6 +363,7 @@ var PDB = (function () {
       if (Array.isArray(rows)) {
         if (rows.length) applyRemote(rows);
         if (!lastSync) syncMissing(rows); /* при первом полном pull выгружаем данные, которых в облаке нет */
+        enforceLive(); /* доступ могли изменить в админ-настройках на другом ПК — проверяем сразу */
       }
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
@@ -732,7 +733,10 @@ var PDB = (function () {
     var info = branchInfo();
     return !!(info && info.isAdmin);
   }
-  (function enforce() {
+  /* живая реакция на смену доступа: вызывается и при загрузке, и после каждого pull —
+     если доступ к текущей странице забрали в админ-настройках на другом ПК, страница
+     сама уходит на главную в течение пары секунд */
+  function enforceLive() {
     var feat = null;
     try { feat = document.body.getAttribute('data-feature'); } catch (e) {}
     if (!feat) return;
@@ -740,9 +744,10 @@ var PDB = (function () {
     if (!b) { location.replace('index.html'); return; }
     if (!hasFeature(feat)) {
       try { document.body.style.display = 'none'; } catch (e) {}
-      location.replace('index.html');
+      try { location.replace('index.html'); } catch (eL) {}
     }
-  })();
+  }
+  enforceLive();
   (function chip() {
     if (!branch()) return;
     try {
