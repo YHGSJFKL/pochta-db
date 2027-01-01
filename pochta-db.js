@@ -14,7 +14,7 @@ var PDB_CONFIG = {
   url: 'https://oszemsxrupjjbnmdfpgb.supabase.co',
   key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zemVtc3hydXBqamJubWRmcGdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODg1MDksImV4cCI6MjExMzg2NDUwOX0.LK3dsCElJQjy6SyxXcPso-VKKLZoo2aivJpe-6gsa2s',
   table: 'app_data',
-  pullEvery: 3000,
+  pullEvery: 1500, /* приход сообщений должен быть почти мгновенным: лёгкий GET ключей */
   pushDebounce: 400
 };
 (function () {
@@ -29,6 +29,7 @@ var PDB = (function () {
   var BRANCH_KEY = 'pdb_branch';
   var INTERNAL = ['pdb_config', 'pdb_last_sync', 'pdb_dirty', 'pdb_branch', 'pdb_branches_bak'];
   var pullOk = false;
+  var pullErr = null, pushErr = null;
 
   /* Разделы приложения: группы и страницы (используется index и admin) */
   var FEATURES = [
@@ -77,8 +78,16 @@ var PDB = (function () {
   function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
   /* --- отделения --- */
+  /* Выбор отделения живёт в sessionStorage (своя вкладка — своё отделение):
+     иначе вкладки одного браузера мешают друг другу — вошёл в приёмку 192611,
+     и вкладка ГИБДД «переехала» туда же и не могла отправить в 192611.
+     Fallback на localStorage — для совместимости со старыми сессиями */
   function branch() {
-    try { return localStorage.getItem(BRANCH_KEY) || ''; } catch (e) { return ''; }
+    try {
+      var v = sessionStorage.getItem(BRANCH_KEY);
+      if (v === null) v = localStorage.getItem(BRANCH_KEY);
+      return v || '';
+    } catch (e) { return ''; }
   }
   function prefix(k) {
     if (k.indexOf('pdb_') === 0) return k;
@@ -115,7 +124,7 @@ var PDB = (function () {
   function enterBranch(idx) {
     var prev = '';
     try { prev = localStorage.getItem(BRANCH_KEY) || ''; } catch (e) {}
-    try { localStorage.setItem(BRANCH_KEY, String(idx)); } catch (e) {}
+    try { sessionStorage.setItem(BRANCH_KEY, String(idx)); localStorage.setItem(BRANCH_KEY, String(idx)); } catch (e) {}
     if (prev && String(prev) !== String(idx)) {
       /* смена отделения: инкрементальный pull (lastSync) не увидит старые данные нового отделения,
          локально их нет — нужен полный GET, иначе в чужом отделении «как будто ничего нет» */
@@ -143,7 +152,7 @@ var PDB = (function () {
       moved.forEach(function (k) { lsRemove(k); });
     }
   }
-  function exitBranch() { try { localStorage.removeItem(BRANCH_KEY); } catch (e) {} }
+  function exitBranch() { try { sessionStorage.removeItem(BRANCH_KEY); localStorage.removeItem(BRANCH_KEY); } catch (e) {} }
 
   /* --- облако --- */
   function headers(extra) {
@@ -341,20 +350,20 @@ var PDB = (function () {
   function pullLoop() {
     if (!ready) return;
     remoteGet(lastSync ? new Date(lastSync - 5000).toISOString() : null).then(function (rows) {
-      pullOk = true;
+      pullOk = true; pullErr = null;
       if (Array.isArray(rows)) {
         if (rows.length) applyRemote(rows);
         if (!lastSync) syncMissing(rows); /* при первом полном pull выгружаем данные, которых в облаке нет */
       }
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
-    }).catch(function () {});
+    }).catch(function () { pullOk = false; pullErr = 'облако недоступно при загрузке'; });
   }
   /* немедленная доскачка свежих данных из облака — для приёма форм и отправлений на другом ПК */
   function pullNow() {
     if (!ready) return Promise.resolve(false);
     return remoteGet(lastSync ? new Date(lastSync - 5000).toISOString() : null).then(function (rows) {
-      pullOk = true;
+      pullOk = true; pullErr = null;
       if (Array.isArray(rows)) {
         if (rows.length) applyRemote(rows);
         if (!lastSync) syncMissing(rows);
@@ -362,7 +371,7 @@ var PDB = (function () {
       lastSync = Date.now();
       lsSave('pdb_last_sync', lastSync);
       return true;
-    }).catch(function () { return false; });
+    }).catch(function () { pullOk = false; pullErr = 'облако недоступно при доскачке'; return false; });
   }
   var pushTimer = null;
   function schedulePush() {
@@ -424,11 +433,12 @@ var PDB = (function () {
           var d2 = lsLoad('pdb_dirty', {});
           items.forEach(function (it) { delete d2[it.key]; });
           lsSave('pdb_dirty', d2);
+          pushErr = null;
           step(ix + 1);
-        }).catch(function () { pushBusy = false; });
+        }).catch(function () { pushBusy = false; pushErr = 'не удалось выгрузить изменения в облако'; });
       }).catch(function () {
         /* облако недоступно — не отправляем «вслепую», чтобы не затереть чужие данные; повторим позже */
-        pushBusy = false;
+        pushBusy = false; pushErr = 'облако недоступно при выгрузке';
       });
     })(0);
   }
@@ -746,7 +756,7 @@ var PDB = (function () {
     lsSave(MSG_KEY, arr);
     if (!ready) return;
     var d = lsLoad('pdb_dirty', {}); d[MSG_KEY] = 1; lsSave('pdb_dirty', d);
-    schedulePush();
+    pushNow(); /* сообщение уходит в облако немедленно, без ожидания debounce */
   }
   /* прочитанные сообщения: список id (синхронизируется через облако — union копий).
      Прочитанное фиксируется по id — сообщение не «воскресает» при пересинхронизации */
@@ -1003,12 +1013,75 @@ var PDB = (function () {
         }
       }
       poll();
-      setInterval(poll, 2500);
+      setInterval(poll, 1200); /* непрочитанные/новые сообщения проверяем чаще */
       return true;
     } catch (e) { return false; }
     }
     tryStart();
     setInterval(tryStart, 1500);
+  })();
+
+  /* --- индикатор синхронизации: маленький чип в правом верхнем углу.
+       Показывает состояние облака сразу, а не через неработающую приёмку --- */
+  (function syncWidget() {
+    function tryStart() {
+      try {
+        var b = branch();
+        if (!b) return false;
+        var ov = document.getElementById('loginOverlay');
+        if (ov && ov.classList && ov.classList.contains('open')) return false;
+        if (document.getElementById('syncChip')) return false;
+        var CSS = ''
+          + '.sync-chip{position:fixed;top:8px;right:12px;z-index:2400;font-size:.7rem;font-weight:700;padding:3px 10px;border-radius:999px;font-family:inherit;display:flex;gap:6px;align-items:center;pointer-events:none}'
+          + '.sync-chip.ok{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}'
+          + '.sync-chip.warn{background:#fffbeb;color:#92400e;border:1px solid #fde68a}'
+          + '.sync-chip.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}'
+          + '.sync-dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.85}'
+          + '@media print{.sync-chip{display:none!important}}';
+        var st = document.createElement('style'); st.textContent = CSS;
+        document.head.appendChild(st);
+        var chip = document.createElement('div');
+        chip.className = 'sync-chip'; chip.id = 'syncChip';
+        chip.style.pointerEvents = 'auto'; chip.style.cursor = 'pointer'; chip.title = 'Нажми для диагностики облака';
+        chip.innerHTML = '<span class="sync-dot"></span><span class="sync-txt"></span>';
+        document.body.appendChild(chip);
+        var txt = chip.querySelector('.sync-txt');
+        chip.addEventListener('click', function () {
+          var s = syncState();
+          if (!s.ready) {
+            if (window.confirm('Облако не настроено на этом устройстве (вероятно, в хранилище осталась повреждённая настройка).\n\nСбросить настройки облака и перезагрузить страницу?')) {
+              try { localStorage.removeItem('pdb_config'); } catch (eCfg) {}
+              try { window.location.reload(); } catch (eRel) {}
+            }
+            return;
+          }
+          if (s.dirty) {
+            if (window.confirm('Не выгружено в облако: ' + s.dirty + ' ключ(ей).' + (s.pushErr ? ' Последняя ошибка: ' + s.pushErr : '') + '\n\nПопробовать отправить всё сейчас?')) {
+              PDB.pushNow();
+            }
+            return;
+          }
+          if (s.pushErr || s.pullErr) {
+            if (window.confirm('Последняя ошибка: ' + (s.pushErr || s.pullErr) + '\n\nПовторить обращение к облаку?')) {
+              PDB.pullNow(); PDB.pushNow();
+            }
+          }
+        });
+        function refresh() {
+          var s = syncState();
+          if (!s.ready) { chip.className = 'sync-chip warn'; txt.textContent = 'Облако не настроено'; return; }
+          if (s.pushErr) { chip.className = 'sync-chip err'; txt.textContent = 'Облако недоступно · не выгружено: ' + s.dirty; return; }
+          if (s.pullErr) { chip.className = 'sync-chip err'; txt.textContent = 'Облако недоступно · данные не обновляются'; return; }
+          if (!s.pullOk) { chip.className = 'sync-chip warn'; txt.textContent = 'Облако: первичная загрузка…'; return; }
+          chip.className = 'sync-chip ok'; txt.textContent = 'Облако: синхронизировано';
+        }
+        refresh();
+        setInterval(refresh, 2000);
+        return true;
+      } catch (eS) { return false; }
+    }
+    tryStart();
+    setInterval(tryStart, 2000);
   })();
 
   /* --- Новогоднее оформление: только светящаяся гирлянда на верхней панели.
@@ -1127,6 +1200,11 @@ var PDB = (function () {
     takeWindow: takeWindow,
     touchWindow: touchWindow,
     pushNow: pushNow,
+    syncState: function () {
+      return { ready: ready, pullOk: pullOk, branch: branch(),
+        dirty: Object.keys(lsLoad('pdb_dirty', {})).length,
+        pullErr: pullErr, pushErr: pushErr };
+    },
     barcodeSVG: barcodeSVG,
     C128_CODES: C128_CODES,
     deleteMsg: deleteMsg,
