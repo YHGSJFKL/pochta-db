@@ -485,6 +485,8 @@ function tryLogin() {
   });
 }
 function doEnter(found) {
+  /* свежий вход в отделение — всегда обычный режим, не «просмотр чужого отделения» */
+  try { sessionStorage.removeItem('pdb_admin_view'); sessionStorage.removeItem('pdb_admin_prev'); } catch (eSw) {}
   PDB.enterBranch(found.index);
   document.getElementById('loginOverlay').classList.remove('open');
   document.getElementById('loginPass').value = '';
@@ -507,6 +509,9 @@ document.getElementById('loginAdmin').addEventListener('click', function () {
   location.href = 'admin.html';
 });
 document.getElementById('switchBtn').addEventListener('click', function () {
+  /* смена отделения — это выход из режима администрации: иначе флаг «просмотра чужого
+     отделения» застревает в сессии и прячет карточку «Дистанционный доступ» навсегда */
+  try { sessionStorage.removeItem('pdb_admin_view'); sessionStorage.removeItem('pdb_admin_prev'); } catch (e) {}
   PDB.exitBranch();
   location.reload();
 });
@@ -517,6 +522,15 @@ function adminViewMode() {
 }
 function refreshAdminUI() {
   var isView = adminViewMode();
+  /* самопочинка: «Режим администрации» не должен быть включён внутри самой администрации —
+     если флаг застрял (старые версии не сбрасывали его при смене отделения), снимаем его */
+  if (isView) {
+    var vi = PDB.branchInfo();
+    if (vi && String(vi.index) === '192000') {
+      try { sessionStorage.removeItem('pdb_admin_view'); sessionStorage.removeItem('pdb_admin_prev'); } catch (eVi) {}
+      isView = false;
+    }
+  }
   var chip = document.getElementById('adminChip');
   var back = document.getElementById('backAdminBtn');
   var card = document.getElementById('cardRemoteAccess');
@@ -539,7 +553,7 @@ function refreshAdminUI() {
       sel.innerHTML = opts;
       for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === curVal) sel.value = curVal;
     }
-  }
+  } else if (card) { card.style.display = 'none'; }
 }
 document.getElementById('remoteGo').addEventListener('click', function () {
   var sel = document.getElementById('remoteSelect');
