@@ -129,7 +129,7 @@ tbody tr:hover { background: #f9fafb; }
 </header>
 <main>
   <div class="search-bar">
-    <input id="searchInput" placeholder="Поиск: трек, ФИО, адрес, рег. №… (введите и нажмите Enter)" autocomplete="off">
+    <input id="searchInput" inputmode="numeric" placeholder="Поиск: трек, ФИО, адрес, рег. №… (введите и нажмите Enter)" autocomplete="off">
   </div>
   <div class="journal-wrap">
     <table>
@@ -152,7 +152,7 @@ tbody tr:hover { background: #f9fafb; }
   <div class="journal-count" id="journalCount"></div>
 </main>
 
-<script src="pochta-db.js?v=36"></script>
+<script src="pochta-db.js?v=37"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
