@@ -134,7 +134,7 @@ tbody tr:hover { background: #f9fafb; }
       </div>
       <div class="hint-box" style="margin-top:8px;">Генератор создаёт случайные 13-значные коды, которые никогда не повторяются (учитывается вся история генераций и база отправлений).</div>
       <label>Или введите код вручную</label>
-      <input id="manualInput" placeholder="Трек, номер или любой код, Enter" autocomplete="off">
+      <input id="manualInput" inputmode="numeric" placeholder="Трек, номер или любой код, Enter" autocomplete="off">
       <div class="hint-box">Печать раскладывает штрих-коды сеткой на весь лист A4 (книжная ориентация) с подписями.</div>
     </div>
     <div class="action-card">
@@ -148,7 +148,7 @@ tbody tr:hover { background: #f9fafb; }
   </div>
 </main>
 
-<script src="pochta-db.js?v=36"></script>
+<script src="pochta-db.js?v=37"></script>
 <script>
 
 function loadJSON(key, def) { return PDB.load(key, def); }
