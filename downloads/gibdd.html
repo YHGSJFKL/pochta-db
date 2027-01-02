@@ -173,7 +173,7 @@ tbody tr:hover { background: #f9fafb; }
       <div class="card-title">Отслеживание отправления</div>
       <p style="color:#6b7280;font-size:.9rem;margin:6px 0 12px;">Введите или отсканируйте трек отправления — покажем его текущий статус и отделение, где оно находится прямо сейчас.</p>
       <div style="display:flex;gap:8px;">
-        <input id="trackInput" placeholder="Трек или код формы PDBALL-…" style="flex:1;padding:11px;font-size:1rem;" onkeydown="if(event.key==='Enter')trackSearch()">
+        <input id="trackInput" inputmode="numeric" placeholder="Трек или код формы PDBALL-…" style="flex:1;padding:11px;font-size:1rem;" onkeydown="if(event.key==='Enter')trackSearch()">
         <button class="btn btn-primary" onclick="trackSearch()">Проверить</button>
       </div>
       <div id="trackResult" style="margin-top:16px;"></div>
@@ -197,7 +197,7 @@ tbody tr:hover { background: #f9fafb; }
 
 <div class="toast" id="toast"></div>
 
-<script src="pochta-db.js?v=36"></script>
+<script src="pochta-db.js?v=37"></script>
 <script>
 
 const MASTER_KEY = 'rpo_master_db';
