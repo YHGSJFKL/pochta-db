@@ -32,6 +32,27 @@ var PDB_CONFIG = {
   if (sc && sc.url && sc.key) { PDB_CONFIG.url = sc.url; PDB_CONFIG.key = sc.key; }
 })();
 
+/* Цифровая клавиатура с авто-переключением: у полей с inputmode="numeric"
+   на мобильных открывается клавиатура с цифрами; если пользователь ввёл букву
+   (например, код формы PDBALL-… или штрих-код с буквами), клавиатура сама
+   переключается на обычную, а после очистки поля через 1,5 с возвращается. */
+(function () {
+  function touch(el) {
+    if (el.getAttribute('inputmode') !== 'numeric') return;
+    if (/[A-Za-zА-Яа-яЁё]/.test(el.value || '')) {
+      el.setAttribute('inputmode', 'text');
+      if (el._pdbNumT) clearTimeout(el._pdbNumT);
+      el._pdbNumT = setTimeout(function () {
+        if (!/[A-Za-zА-Яа-яЁё]/.test(el.value || '')) el.setAttribute('inputmode', 'numeric');
+      }, 1500);
+    }
+  }
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'INPUT') touch(t);
+  }, true);
+})();
+
 var PDB = (function () {
   var cfg = PDB_CONFIG;
   var ready = !!(cfg.url && cfg.key);
