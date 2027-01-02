@@ -126,7 +126,7 @@ tbody tr:hover { background: #f9fafb; }
       <div class="card-title">Проверка билета</div>
       <label>Штрих-код или номер билета</label>
       <div class="ticket-check">
-        <input id="scanInput" class="mono" placeholder="Скан, Enter" autocomplete="off">
+        <input id="scanInput" class="mono" inputmode="numeric" placeholder="Скан, Enter" autocomplete="off">
         <button class="btn btn-primary btn-sm" onclick="checkTicket()">Проверить</button>
       </div>
       <div id="foundArea"></div>
@@ -158,9 +158,9 @@ tbody tr:hover { background: #f9fafb; }
     <div class="action-card" id="addTicketCard">
       <div class="card-title">Добавить билет</div>
       <label>Штрих-код или номер билета</label>
-      <input id="addBarcode" class="mono" placeholder="Отсканируйте или введите">
+      <input id="addBarcode" class="mono" inputmode="numeric" placeholder="Отсканируйте или введите">
       <label>Номера (через запятую)</label>
-      <input id="addNums" class="mono" placeholder="5, 12, 23, 34">
+      <input id="addNums" class="mono" inputmode="decimal" placeholder="5, 12, 23, 34">
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="addTicket()">Добавить билет</button>
     </div>
     <div class="action-card">
@@ -188,7 +188,7 @@ tbody tr:hover { background: #f9fafb; }
   <div class="drawer-header">
     <div class="drawer-top"><div class="drawer-title">Продажа билетов</div><button class="mini-btn mini-btn-edit" onclick="closeSaleDrawer()">Закрыть</button></div>
     <div class="drawer-counter">Билетов: <b id="saleCount">0</b> · Итого: <b id="saleTotal">0 ₽</b> · Цена билета: 100 ₽</div>
-    <input id="saleScan" class="drawer-scan mono" placeholder="Скан штрих-кода билета, Enter" autocomplete="off">
+    <input id="saleScan" class="drawer-scan mono" inputmode="numeric" placeholder="Скан штрих-кода билета, Enter" autocomplete="off">
   </div>
   <div class="drawer-list" id="saleList"></div>
   <div class="drawer-footer">
